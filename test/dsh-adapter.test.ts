@@ -604,6 +604,29 @@ describe("deny-by-default apply guard", () => {
     expect(registered).toContain("ast_apply_operation");
   });
 
+  it("does not register the apply tool where authenticated publication is unsupported", () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    try {
+      for (const value of ["win32", "darwin"] as const) {
+        Object.defineProperty(process, "platform", { ...platform, value });
+        const registered: string[] = [];
+        const fakeServer = {
+          registerTool: (name: string) => {
+            registered.push(name);
+          },
+        } as unknown as Parameters<typeof toolCatalog.registerAll>[0];
+
+        toolCatalog.registerAll(fakeServer, { denyApply: false });
+
+        expect(registered).toHaveLength(15);
+        expect(registered).not.toContain("ast_apply_operation");
+        expect(registered).toEqual(expect.arrayContaining([...toolCatalog.byEffect.prepare]));
+      }
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
+  });
+
   it("passes createServer guard options into the catalog", () => {
     // The SDK server is not observable post-registration, so assert the wiring
     // contract: createServer with denyApply must not throw and the catalog

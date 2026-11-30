@@ -54,6 +54,47 @@ describe("agent target registry", () => {
       ),
     ).resolves.toEqual({ status: "current" });
   });
+  describe("Hermes on a host without authenticated publication", () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    afterEach(() => Object.defineProperty(process, "platform", platform));
+
+    const required = toolCatalog.compatibility.required.filter(
+      (tool) => tool !== "ast_apply_operation",
+    );
+    const inspectHermes = (env: Record<string, string> | undefined, listedTools: string[]) =>
+      inspectAgentFixture(
+        "hermes",
+        [
+          { exitCode: 0, stdout: "ast stdio all enabled", stderr: "" },
+          {
+            exitCode: 0,
+            stdout: JSON.stringify({
+              command: "/node",
+              args: ["/package/dist/index.js"],
+              ...(env === undefined ? {} : { env }),
+            }),
+            stderr: "",
+          },
+          { exitCode: 0, stdout: listedTools.join("\n"), stderr: "" },
+        ],
+        { nodeExecutable: "/node", serverEntryPath: "/package/dist/index.js" },
+      );
+
+    it("accepts a guarded registration that does not list the apply tool", async () => {
+      Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+      await expect(inspectHermes({ AST_MCP_APPLY_GUARD: "allow" }, required)).resolves.toEqual({
+        status: "current",
+      });
+    });
+
+    it("still classifies a registration without the guard as repairable", async () => {
+      Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+      await expect(inspectHermes(undefined, required)).resolves.toEqual({
+        status: "repairable",
+      });
+    });
+  });
+
   it("keeps the supported targets ordered and uniquely addressable", () => {
     expect(AGENT_IDS).toEqual(["claude", "hermes", "opencode", "codex", "gemini", "copilot"]);
     expect(new Set(AGENT_TARGETS.map((target) => target.id)).size).toBe(AGENT_TARGETS.length);

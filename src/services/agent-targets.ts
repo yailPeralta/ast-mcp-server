@@ -1,4 +1,5 @@
 import { toolCatalog } from "../tools/catalog.js";
+import { isPublicationPlatformSupported } from "./authenticated-publication.js";
 
 export interface AgentTargetCommandResult {
   exitCode: number;
@@ -309,8 +310,18 @@ const hermesMcp: AgentTargetMcpAdapter = {
       tested.exitCode === 0 &&
       expectedWithoutApply.every((tool) => tested.stdout.includes(tool))
     ) {
-      const applyPresent =
-        !EXPECTED_TOOLS.includes(APPLY_TOOL) || tested.stdout.includes(APPLY_TOOL);
+      // Where publication is unsupported the server never lists apply, so the guard is read
+      // from the configuration alone and a listed apply tool contradicts the host.
+      const applyListed = tested.stdout.includes(APPLY_TOOL);
+      if (!isPublicationPlatformSupported()) {
+        return applyListed
+          ? {
+              status: "conflict",
+              detail: "The existing 'ast' registration tool surface contradicts its configuration.",
+            }
+          : { status: guardStatus };
+      }
+      const applyPresent = !EXPECTED_TOOLS.includes(APPLY_TOOL) || applyListed;
       return guardStatus === "current" && applyPresent
         ? { status: "current" }
         : guardStatus === "repairable" && !tested.stdout.includes(APPLY_TOOL)

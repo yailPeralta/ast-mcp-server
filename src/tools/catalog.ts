@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { isPublicationPlatformSupported } from "../services/authenticated-publication.js";
 import { toolDescriptor as applyOperation } from "./apply_operation.js";
 import { toolDescriptor as explore } from "./explore.js";
 import { toolDescriptor as findReferences } from "./find_references.js";
@@ -113,8 +114,11 @@ export function defineToolCatalog<const T extends readonly ToolDescriptor[]>(inp
       (item) => item.directOutputFormats.length === 2,
     ),
     registerAll(server: McpServer, options: RegisterAllOptions = {}) {
+      // An apply tool that can never succeed on this host is not listed, so a client can tell
+      // from tools/list that apply is unavailable.
+      const omitApply = options.denyApply === true || !isPublicationPlatformSupported();
       for (const descriptor of descriptors) {
-        if (options.denyApply === true && descriptor.effect === "apply") continue;
+        if (omitApply && descriptor.effect === "apply") continue;
         descriptor.register(server);
       }
     },
