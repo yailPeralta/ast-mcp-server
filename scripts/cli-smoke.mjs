@@ -835,6 +835,28 @@ try {
     );
   }
 
+  const uninstallPlan = await invoke([
+    "uninstall",
+    "--agents",
+    "claude,codex",
+    "--yes",
+    "--dry-run",
+  ]);
+  if (uninstallPlan.command !== "uninstall" || uninstallPlan.dry_run !== true) {
+    throw new Error(`Unexpected uninstall dry run: ${JSON.stringify(uninstallPlan)}`);
+  }
+  const agentUninstall = await invoke(["uninstall", "--agents", "all", "--yes"]);
+  if (
+    agentUninstall.version !== 2 ||
+    agentUninstall.command !== "uninstall" ||
+    agentUninstall.agents?.length !== 6 ||
+    !agentUninstall.agents.every((agent) => agent.mcp === "removed" && agent.skill === "removed") ||
+    agentUninstall.preserved?.length !== 0 ||
+    (await readFile(path.join(claudeConfigDirectory, "CLAUDE.md"), "utf8")) !== humanClaudeGuidance
+  ) {
+    throw new Error(`Unexpected agent uninstall output: ${JSON.stringify(agentUninstall)}`);
+  }
+
   const claudeProject = path.join(fixtureRoot, "claude-project");
   await mkdir(claudeProject);
   const projectSkill = await invoke([
@@ -892,7 +914,7 @@ try {
   }
 
   process.stdout.write(
-    `${JSON.stringify({ status: "ok", transport: "bash-cli", read_invocations: 2, toon_output: true, persisted_apply: true, lock_contention: true, replay: true, project_discovery: true, doctor: true, skill_installation: true, agent_setup: true, guidance: true, upgrade_preflight: true, cache_inspect: true, cache_clear: true, cache_confirmation: true, cache_unknown_preserved: true, cache_redacted_failure: true })}\n`,
+    `${JSON.stringify({ status: "ok", transport: "bash-cli", read_invocations: 2, toon_output: true, persisted_apply: true, lock_contention: true, replay: true, project_discovery: true, doctor: true, skill_installation: true, agent_setup: true, guidance: true, agent_uninstall: true, upgrade_preflight: true, cache_inspect: true, cache_clear: true, cache_confirmation: true, cache_unknown_preserved: true, cache_redacted_failure: true })}\n`,
   );
 } finally {
   await rm(fixtureRoot, { recursive: true, force: true });

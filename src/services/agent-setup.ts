@@ -57,12 +57,14 @@ export type { AgentDetection } from "./setup-wizard.js";
 const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
 const MAX_COMMAND_OUTPUT_BYTES = 1024 * 1024;
 /** Detection runs it on every requested agent before setup. */
-const VERSION_COMMAND: AgentCommand = { args: ["--version"] };
+export const VERSION_COMMAND: AgentCommand = { args: ["--version"] };
 /** OpenCode runs both against an isolated copy of its configuration. */
-const OPENCODE_RESOLVED_CONFIG_COMMAND: AgentCommand = { args: ["debug", "config", "--pure"] };
+export const OPENCODE_RESOLVED_CONFIG_COMMAND: AgentCommand = {
+  args: ["debug", "config", "--pure"],
+};
 const OPENCODE_MCP_LIST_COMMAND: AgentCommand = { args: ["mcp", "list", "--pure"] };
 /** Stands for the empty directory setup creates for Claude Code at user scope. */
-const TEMPORARY_DIRECTORY_PLACEHOLDER = "<temporary directory>";
+export const TEMPORARY_DIRECTORY_PLACEHOLDER = "<temporary directory>";
 
 interface CommandResult {
   exitCode: number;
@@ -70,10 +72,12 @@ interface CommandResult {
   stderr: string;
 }
 
-interface McpInspection {
+export interface McpInspection {
   agent: AgentId;
   status: "missing" | "current" | "repairable" | "conflict" | "blocked_untrusted_folder";
   detail?: string;
+  /** Set when the entry belongs to this higher-precedence scope, not the requested one. */
+  shadowedBy?: AgentMcpScope;
 }
 
 export interface DetectInstalledAgentsOptions {
@@ -434,7 +438,11 @@ async function runCommand(
   });
 }
 
-function commandFailure(agent: AgentId, operation: string, result: CommandResult): AgentSetupError {
+export function commandFailure(
+  agent: AgentId,
+  operation: string,
+  result: CommandResult,
+): AgentSetupError {
   return new AgentSetupError(
     `${getAgentTarget(agent).label} ${operation} failed with exit code ${result.exitCode}.`,
     "AGENT_COMMAND_FAILED",
@@ -442,7 +450,7 @@ function commandFailure(agent: AgentId, operation: string, result: CommandResult
   );
 }
 
-function targetRuntime(
+export function targetRuntime(
   detection: AgentDetection,
   environment: NodeJS.ProcessEnv,
   timeoutMs: number,
@@ -459,7 +467,7 @@ function targetRuntime(
   };
 }
 
-async function inspectMcp(
+export async function inspectMcp(
   agent: AgentId,
   detection: AgentDetection,
   context: AgentTargetMcpContext,
@@ -479,6 +487,9 @@ async function inspectMcp(
     agent,
     status: inspection.status,
     ...(inspection.detail ? { detail: inspection.detail } : {}),
+    ...("shadowedBy" in inspection && inspection.shadowedBy
+      ? { shadowedBy: inspection.shadowedBy }
+      : {}),
   };
 }
 
@@ -741,18 +752,27 @@ export async function detectInstalledAgents(
 }
 
 export async function runAgentSetup(options: RunAgentSetupOptions): Promise<AgentSetupResult> {
-  // A client that resolves MCP entries from its working directory reports the entry of that
-  // directory and hides the user-scoped one. An empty directory has no entry of its own.
+  return withNeutralDirectory((neutralDirectory) => runAgentSetupFrom(options, neutralDirectory));
+}
+
+/**
+ * Runs the operation with a new empty directory and removes it afterwards. A client that
+ * resolves MCP entries from its working directory reports the entry of that directory and hides
+ * the user-scoped one. An empty directory has no entry of its own.
+ */
+export async function withNeutralDirectory<T>(
+  operation: (neutralDirectory: string) => Promise<T>,
+): Promise<T> {
   const neutralDirectory = await mkdtemp(path.join(os.tmpdir(), "ast-setup-"));
   try {
-    return await runAgentSetupFrom(options, neutralDirectory);
+    return await operation(neutralDirectory);
   } finally {
     await rm(neutralDirectory, { recursive: true, force: true });
   }
 }
 
 /** What the real setup and its dry run both derive from the options before any agent command. */
-interface AgentSetupContext {
+export interface AgentSetupContext {
   options: RunAgentSetupOptions;
   requested: AgentId[];
   projectScope: boolean;
@@ -764,7 +784,7 @@ interface AgentSetupContext {
   detectionMap: Map<AgentId, AgentDetection>;
 }
 
-function workingDirectoryFor(
+export function workingDirectoryFor(
   context: AgentSetupContext,
   agent: AgentId,
   neutralDirectory: string,
@@ -776,7 +796,7 @@ function workingDirectoryFor(
 }
 
 /** Validates the request and the detected agents; reads files but runs no agent command. */
-async function prepareAgentSetup(options: RunAgentSetupOptions): Promise<AgentSetupContext> {
+export async function prepareAgentSetup(options: RunAgentSetupOptions): Promise<AgentSetupContext> {
   const projectScope = options.scope !== undefined && options.scope !== "user";
   const correlationId = randomUUID();
   const environment = options.environment ?? process.env;
@@ -866,25 +886,46 @@ async function planOpenCodeFile(context: AgentSetupContext): Promise<OpenCodeCon
   });
 }
 
+/** Where the skill goes for this request; uninstall plans its removal from the same options. */
+export function skillPlanOptions(
+  context: AgentSetupContext,
+): Omit<Parameters<typeof planBundledSkillInstallation>[0], "force"> {
+  const { options, requested, projectScope, environment } = context;
+  return {
+    target: requested,
+    ...(projectScope ? { scope: "project", projectRoot: options.projectRoot } : { scope: "user" }),
+    sourceSkillPath: options.sourceSkillPath,
+    releaseManifestPath: options.releaseManifestPath,
+    environment,
+    homeDirectory: environment.HOME ?? os.homedir(),
+  };
+}
+
+/** Where the guidance goes for this request; uninstall plans its removal from the same options. */
+export function guidancePlanOptions(
+  context: AgentSetupContext,
+): Parameters<typeof planManagedGuidance>[0] {
+  const { options, requested, environment } = context;
+  return {
+    agents: requested,
+    sourceGuidancePath: options.sourceGuidancePath,
+    environment,
+    homeDirectory: environment.HOME ?? os.homedir(),
+  };
+}
+
 /** Plans the skill and the guidance from the files they would touch; writes nothing. */
 async function planManagedAssets(
   context: AgentSetupContext,
 ): Promise<{ skillPlan: SkillInstallationPlan; guidancePlan: ManagedGuidancePlan }> {
-  const { options, requested, projectScope, environment, correlationId } = context;
+  const { options, correlationId } = context;
   // A skipped asset gets an empty plan, so nothing below inspects, writes or reports it.
   let skillPlan: SkillInstallationPlan = { installations: [], files: [] };
   try {
     if (!options.skipSkill)
       skillPlan = await planBundledSkillInstallation({
-        target: requested,
-        ...(projectScope
-          ? { scope: "project", projectRoot: options.projectRoot }
-          : { scope: "user" }),
+        ...skillPlanOptions(context),
         force: options.forceSkill ?? false,
-        sourceSkillPath: options.sourceSkillPath,
-        releaseManifestPath: options.releaseManifestPath,
-        environment,
-        homeDirectory: environment.HOME ?? os.homedir(),
       });
   } catch (error) {
     if (error instanceof SkillConflictError) {
@@ -904,12 +945,7 @@ async function planManagedAssets(
   let guidancePlan: ManagedGuidancePlan = { installations: [], files: [] };
   try {
     if (!options.skipGuidance)
-      guidancePlan = await planManagedGuidance({
-        agents: requested,
-        sourceGuidancePath: options.sourceGuidancePath,
-        environment,
-        homeDirectory: environment.HOME ?? os.homedir(),
-      });
+      guidancePlan = await planManagedGuidance(guidancePlanOptions(context));
   } catch (error) {
     throw new AgentSetupError(
       error instanceof Error ? error.message : "Managed guidance preflight failed.",
@@ -1123,7 +1159,7 @@ async function runAgentSetupFrom(
   };
 }
 
-function plannedCommand(
+export function plannedCommand(
   command: AgentCommand,
   flags: Pick<PlannedAgentCommand, "conditional" | "isolated_config"> = {},
 ): PlannedAgentCommand {
