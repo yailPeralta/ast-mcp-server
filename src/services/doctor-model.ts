@@ -1,4 +1,5 @@
 import { sanitizePublicText } from "./public-errors.js";
+import { UPGRADE_PROVENANCE_CONTINUATION } from "./upgrade.js";
 
 export type DoctorStatus = "healthy" | "degraded" | "failed";
 export type DoctorCheckStatus = DoctorStatus | "not_run";
@@ -259,7 +260,7 @@ export function evaluateDoctor(evidence: DoctorEvidence): DoctorResult {
           "degraded",
           "Running package provenance could not be admitted locally.",
           `package_${evidence.package.state}`,
-          "Run: ast-tool upgrade --check",
+          UPGRADE_PROVENANCE_CONTINUATION,
         ),
   );
   checks.push(

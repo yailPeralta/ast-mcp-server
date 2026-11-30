@@ -535,7 +535,7 @@ export async function runCli(args: string[]): Promise<unknown> {
         throw new CliError(error.message, error.code, 1, command, undefined, undefined, {
           cleanup: "required",
           ...(error.primaryCode ? { primary_code: error.primaryCode } : {}),
-          continuation: "ast-tool upgrade --check",
+          continuation: error.continuation,
         });
       }
       throw new CliError(
