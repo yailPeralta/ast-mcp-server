@@ -11,6 +11,8 @@ export interface SetupArgs {
   forceSkill: boolean;
   noSkill: boolean;
   noGuidance: boolean;
+  /** Plans setup without running an agent command or writing a file. */
+  dryRun: boolean;
   scope: SetupScope;
   /** Absolute project root; present only for the local and project scopes. */
   projectRoot?: string;
@@ -39,6 +41,7 @@ export function parseSetupArgs(args: string[], cwd: string): SetupArgs {
   let forceSkill = false;
   let noSkill = false;
   let noGuidance = false;
+  let dryRun = false;
   let scope: SetupScope | undefined;
   let projectRoot: string | undefined;
 
@@ -89,6 +92,11 @@ export function parseSetupArgs(args: string[], cwd: string): SetupArgs {
       noGuidance = true;
       continue;
     }
+    if (argument === "--dry-run") {
+      if (dryRun) throw new SetupUsageError();
+      dryRun = true;
+      continue;
+    }
     throw new SetupUsageError();
   }
 
@@ -107,12 +115,19 @@ export function parseSetupArgs(args: string[], cwd: string): SetupArgs {
       "Non-interactive setup requires both --agents and --yes; interactive setup accepts neither.",
     );
   }
+  // "all" and the interactive prompt both detect the installed agents, which runs each client.
+  if (dryRun && !Array.isArray(agents)) {
+    throw new SetupUsageError(
+      "--dry-run requires an explicit --agents list and --yes; it cannot detect installed agents.",
+    );
+  }
   const base = {
     ...(agents === undefined ? {} : { agents }),
     yes,
     forceSkill,
     noSkill,
     noGuidance,
+    dryRun,
     scope: effectiveScope,
   };
   if (effectiveScope === "user") {

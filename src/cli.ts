@@ -16,6 +16,8 @@ import {
 import {
   AgentSetupError,
   detectInstalledAgents,
+  locateInstalledAgents,
+  planAgentSetup,
   resolveServerEntryPath,
   runAgentSetup,
 } from "./services/agent-setup.js";
@@ -81,8 +83,8 @@ function usage(): string {
     "  ast-tool cache clear --yes",
     "  ast-tool doctor [--project <config-or-dir>]",
     "  ast-tool install-skill [claude|hermes|all] [--scope user|project] [--project-root <path>] [--force]",
-    "  ast-tool setup [--agents claude,hermes|all --yes] [--force-skill] [--no-skill] [--no-guidance]",
-    "  ast-tool setup --agents claude --yes --no-guidance --scope local|project [--project-root <path>] [--force-skill] [--no-skill]",
+    "  ast-tool setup [--agents claude,hermes|all --yes] [--force-skill] [--no-skill] [--no-guidance] [--dry-run]",
+    "  ast-tool setup --agents claude --yes --no-guidance --scope local|project [--project-root <path>] [--force-skill] [--no-skill] [--dry-run]",
     "  ast-tool upgrade [--check]",
   ].join("\n");
 }
@@ -387,7 +389,10 @@ export async function runCli(args: string[]): Promise<unknown> {
       });
     }
     try {
-      const detections = await detectInstalledAgents({ agents: agentsToProbe(options.agents) });
+      // A dry run only resolves the agents from PATH: the version probe runs each client.
+      const detections = await (options.dryRun ? locateInstalledAgents : detectInstalledAgents)({
+        agents: agentsToProbe(options.agents),
+      });
       let agents: AgentId[];
       if (options.agents === undefined) {
         if (process.stdin.isTTY !== true || process.stderr.isTTY !== true) {
@@ -413,7 +418,7 @@ export async function runCli(args: string[]): Promise<unknown> {
         throw new Error("Cannot resolve the ast-tool executable path.");
       }
       const assets = await resolveBundledSkillAssets(executablePath);
-      return await runAgentSetup({
+      return await (options.dryRun ? planAgentSetup : runAgentSetup)({
         agents,
         detections,
         sourceSkillPath: assets.skillPath,

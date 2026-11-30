@@ -36,6 +36,7 @@ describe("setup argument parsing", () => {
       forceSkill: false,
       noSkill: false,
       noGuidance: false,
+      dryRun: false,
       scope: "user",
     });
   });
@@ -110,6 +111,38 @@ describe("setup argument parsing", () => {
     expect(failure.message).toMatch(/guidance/i);
     expect(failure.message).toContain("--no-guidance");
   });
+
+  it("accepts --dry-run with an explicit agent list and the other setup options", () => {
+    expect(parseSetupArgs(["--agents", "claude,hermes", "--yes", "--dry-run"], cwd)).toMatchObject({
+      agents: ["claude", "hermes"],
+      dryRun: true,
+    });
+    expect(
+      parseSetupArgs(
+        [...claudeProject, "--scope", "project", "--no-skill", "--dry-run", "--project-root", "x"],
+        cwd,
+      ),
+    ).toMatchObject({
+      dryRun: true,
+      scope: "project",
+      noSkill: true,
+      projectRoot: path.resolve(cwd, "x"),
+    });
+    expect(
+      parseSetupArgs(["--agents", "claude", "--yes", "--force-skill", "--dry-run"], cwd),
+    ).toMatchObject({ dryRun: true, forceSkill: true });
+  });
+
+  it("rejects a duplicate --dry-run", () => {
+    usageFailure(["--agents", "claude", "--yes", "--dry-run", "--dry-run"]);
+  });
+
+  it.each([[["--agents", "all", "--yes", "--dry-run"]], [["--dry-run"]]])(
+    "rejects --dry-run when setup has to detect the agents: %j",
+    (args) => {
+      expect(usageFailure(args).message).toMatch(/--dry-run.*--agents/);
+    },
+  );
 });
 
 describe("setup project root validation", () => {
