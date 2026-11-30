@@ -304,7 +304,7 @@ describe("agent target registry", () => {
         [
           {
             exitCode: 0,
-            stdout: `ast:\n  Scope: Project config\n  Status: Connected\n  Type: stdio\n  Command: /node\n  Args: ${context.serverEntryPath}`,
+            stdout: `ast:\n  Scope: Project config\n  Status: Connected\n  Type: stdio\n  Command: /node\n  Args: /another/server.js`,
             stderr: "",
           },
         ],
@@ -509,7 +509,7 @@ describe("MCP command descriptors", () => {
         "/package/dist/index.js",
       ],
     });
-    expect(claude.unregisterCommand()).toEqual({
+    expect(claude.unregisterCommand(context)).toEqual({
       args: ["mcp", "remove", "ast", "--scope", "user"],
     });
   });
@@ -539,7 +539,7 @@ describe("MCP command descriptors", () => {
       args: ["mcp", "add", "ast", "--command", "/node", "--args", "/package/dist/index.js"],
       stdin: "\n",
     });
-    expect(hermes.unregisterCommand()).toEqual({ args: ["mcp", "remove", "ast"] });
+    expect(hermes.unregisterCommand(context)).toEqual({ args: ["mcp", "remove", "ast"] });
   });
 
   it.each(["codex", "copilot"] as const)("builds %s separator-based commands", (id) => {
@@ -560,7 +560,7 @@ describe("MCP command descriptors", () => {
     expect(commands.registerLegacyCommand(context)).toEqual({
       args: ["mcp", "add", "ast", "--", "/node", "/package/dist/index.js"],
     });
-    expect(commands.unregisterCommand()).toEqual({ args: ["mcp", "remove", "ast"] });
+    expect(commands.unregisterCommand(context)).toEqual({ args: ["mcp", "remove", "ast"] });
   });
 
   it("builds Gemini commands with the user scope", () => {
@@ -582,7 +582,7 @@ describe("MCP command descriptors", () => {
     expect(gemini.registerLegacyCommand(context)).toEqual({
       args: ["mcp", "add", "ast", "/node", "/package/dist/index.js", "--scope", "user"],
     });
-    expect(gemini.unregisterCommand()).toEqual({
+    expect(gemini.unregisterCommand(context)).toEqual({
       args: ["mcp", "remove", "ast", "--scope", "user"],
     });
   });
@@ -605,12 +605,12 @@ describe("MCP command descriptors", () => {
       const commands = commandsFor(id);
       await mcp.register(runtime, context);
       await mcp.registerLegacy(runtime, context);
-      await mcp.unregister(runtime);
+      await mcp.unregister(runtime, context);
       expect(calls).toEqual(
         [
           commands.registerCommand(context),
           commands.registerLegacyCommand(context),
-          commands.unregisterCommand(),
+          commands.unregisterCommand(context),
         ].map((command) =>
           command.stdin === undefined
             ? { args: command.args }
@@ -619,4 +619,176 @@ describe("MCP command descriptors", () => {
       );
     },
   );
+});
+
+describe("Claude MCP scopes", () => {
+  const base = { nodeExecutable: "/node", serverEntryPath: "/package/dist/index.js" };
+  const claude = () => getAgentTarget("claude").mcp.commands!;
+  const labels = {
+    user: "User config (available in all your projects)",
+    local: "Local config (private to you in this project)",
+    project: "Project config (shared via .mcp.json)",
+  } as const;
+  type Scope = keyof typeof labels;
+  const entry = (
+    scope: Scope,
+    options: { entry?: string; guard?: string | null } = {},
+  ): { exitCode: number; stdout: string; stderr: string } => ({
+    exitCode: 0,
+    stdout: `ast:
+  Scope: ${labels[scope]}
+  Status: ✔ Connected
+  Type: stdio
+  Command: /node
+  Args: ${options.entry ?? base.serverEntryPath}${
+    options.guard === null
+      ? ""
+      : `\n  Environment:\n    AST_MCP_APPLY_GUARD=${options.guard ?? "allow"}`
+  }`,
+    stderr: "",
+  });
+  const inspect = (
+    requested: Scope,
+    result: { exitCode: number; stdout: string; stderr: string },
+  ) => inspectAgentFixture("claude", [result], { ...base, scope: requested });
+
+  it.each(["local", "project"] as const)("builds Claude commands at the %s scope", (scope) => {
+    const context = { ...base, scope };
+    expect(claude().inspectCommands(context)).toEqual([{ args: ["mcp", "get", "ast"] }]);
+    expect(claude().registerCommand(context).args.slice(0, 4)).toEqual([
+      "mcp",
+      "add",
+      "--scope",
+      scope,
+    ]);
+    expect(claude().registerLegacyCommand(context).args.slice(0, 4)).toEqual([
+      "mcp",
+      "add",
+      "--scope",
+      scope,
+    ]);
+    expect(claude().unregisterCommand(context)).toEqual({
+      args: ["mcp", "remove", "ast", "--scope", scope],
+    });
+  });
+
+  it("keeps Gemini at the user scope whatever scope the context carries", () => {
+    const gemini = getAgentTarget("gemini").mcp.commands!;
+    expect(gemini.registerCommand({ ...base, scope: "project" }).args).toContain("user");
+    expect(gemini.unregisterCommand({ ...base, scope: "project" })).toEqual({
+      args: ["mcp", "remove", "ast", "--scope", "user"],
+    });
+  });
+
+  it("runs unregister at the context scope", async () => {
+    const calls: string[][] = [];
+    await getAgentTarget("claude").mcp.unregister(
+      {
+        async run(args) {
+          calls.push([...args]);
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      },
+      { ...base, scope: "local" },
+    );
+    expect(calls).toEqual([["mcp", "remove", "ast", "--scope", "local"]]);
+  });
+
+  describe("classification when the reported scope equals the requested scope", () => {
+    it.each(["user", "local", "project"] as const)(
+      "classifies a %s entry as today",
+      async (scope) => {
+        await expect(inspect(scope, entry(scope))).resolves.toEqual({ status: "current" });
+        await expect(inspect(scope, entry(scope, { guard: null }))).resolves.toEqual({
+          status: "repairable",
+        });
+        await expect(inspect(scope, entry(scope, { entry: "/another.js" }))).resolves.toEqual({
+          status: "conflict",
+          detail: `The existing ${scope}-scoped 'ast' registration does not match this package.`,
+        });
+      },
+    );
+  });
+
+  describe("classification when a higher-precedence scope is reported", () => {
+    it.each([
+      ["user", "local"],
+      ["user", "project"],
+      ["project", "local"],
+    ] as const)(
+      "treats a requested %s scope shadowed by a %s entry with the same entry point as current",
+      async (requested, reported) => {
+        await expect(inspect(requested, entry(reported))).resolves.toEqual({ status: "current" });
+        await expect(inspect(requested, entry(reported, { guard: null }))).resolves.toEqual({
+          status: "current",
+        });
+      },
+    );
+
+    it.each([
+      ["user", "local"],
+      ["project", "local"],
+    ] as const)(
+      "reports a conflict when a %s scope is shadowed by a %s entry that is not a connected stdio server",
+      async (requested, reported) => {
+        const connected = entry(reported);
+        for (const stdout of [
+          connected.stdout.replace("✔ Connected", "✘ Failed to connect"),
+          connected.stdout.replace("Type: stdio", "Type: sse"),
+        ]) {
+          await expect(inspect(requested, { ...connected, stdout })).resolves.toMatchObject({
+            status: "conflict",
+          });
+        }
+      },
+    );
+
+    it.each([
+      ["user", "local"],
+      ["user", "project"],
+      ["project", "local"],
+    ] as const)(
+      "reports a conflict when a %s scope is shadowed by a foreign %s entry",
+      async (requested, reported) => {
+        const inspection = await inspect(requested, entry(reported, { entry: "/another.js" }));
+        expect(inspection).toMatchObject({ status: "conflict" });
+        expect(inspection.status === "conflict" && inspection.detail).toContain(
+          `${reported}-scoped`,
+        );
+        expect(inspection.status === "conflict" && inspection.detail).toContain(requested);
+      },
+    );
+  });
+
+  describe("classification when a lower-precedence scope is reported", () => {
+    it.each([
+      ["local", "user"],
+      ["local", "project"],
+      ["project", "user"],
+    ] as const)(
+      "treats a requested %s scope as missing behind a %s entry",
+      async (requested, reported) => {
+        await expect(inspect(requested, entry(reported))).resolves.toEqual({ status: "missing" });
+        await expect(
+          inspect(requested, entry(reported, { entry: "/another.js" })),
+        ).resolves.toEqual({ status: "missing" });
+      },
+    );
+  });
+
+  it("keeps an unknown scope label a conflict", async () => {
+    const result = entry("user");
+    await expect(
+      inspect("user", { ...result, stdout: result.stdout.replace(labels.user, "Dynamic config") }),
+    ).resolves.toMatchObject({ status: "conflict" });
+  });
+
+  it("defaults the requested scope to user", async () => {
+    await expect(inspectAgentFixture("claude", [entry("local")], base)).resolves.toEqual({
+      status: "current",
+    });
+    await expect(inspectAgentFixture("claude", [entry("user")], base)).resolves.toEqual({
+      status: "current",
+    });
+  });
 });

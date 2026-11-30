@@ -87,6 +87,10 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 
+if (process.env.FAKE_AGENT_CWD_LOG) {
+  fs.appendFileSync(process.env.FAKE_AGENT_CWD_LOG, `${args.join(" ")}\t${process.cwd()}\n`);
+}
+
 if (args[0] === "debug" && args[1] === "instructions") {
   if (!["claude", "opencode", "codex", "gemini"].includes(executableName)) {
     console.error(`No verified global instruction surface for ${executableName}.`);
@@ -102,14 +106,38 @@ if (args[0] === "debug" && args[1] === "instructions") {
   process.exit(0);
 }
 
+// Claude keeps user entries in the state file and local or project entries per working
+// directory in a sidecar file. `mcp get` reports the highest-precedence entry: local, project, user.
+const claudeScopeLabels = {
+  local: "Local config (private to you in this project)",
+  project: "Project config (shared via .mcp.json)",
+  user: "User config (available in all your projects)",
+};
+const claudeScopedStatePath = `${statePath}.scopes.json`;
+const readClaudeScopedState = () =>
+  fs.existsSync(claudeScopedStatePath)
+    ? JSON.parse(fs.readFileSync(claudeScopedStatePath, "utf8"))
+    : { local: {}, project: {} };
+const claudeScopeFromArgs = (fallback) => {
+  const index = args.indexOf("--scope");
+  return index >= 0 ? args[index + 1] : fallback;
+};
+const projectKey = () => fs.realpathSync(process.cwd());
+
 if (executableName === "claude" && args[0] === "mcp" && args[1] === "get") {
-  const state = readState();
-  if (!state) {
+  const scoped = readClaudeScopedState();
+  const found = [
+    ["local", scoped.local[projectKey()]],
+    ["project", scoped.project[projectKey()]],
+    ["user", readState()],
+  ].find(([, entry]) => entry);
+  if (!found) {
     console.error('No MCP server named "ast".');
     process.exit(1);
   }
+  const [scope, state] = found;
   console.log(`ast:
-  Scope: User config (available in all your projects)
+  Scope: ${claudeScopeLabels[scope]}
   Status: ✔ Connected
   Type: stdio
   Command: ${state.command}
@@ -121,13 +149,31 @@ if (executableName === "claude" && args[0] === "mcp" && args[1] === "get") {
 
 if (executableName === "claude" && args[0] === "mcp" && args[1] === "add") {
   const separator = args.indexOf("--");
-  writeState({ command: args[separator + 1], entry: args[separator + 2], guard: guardFromArgs() });
+  const entry = {
+    command: args[separator + 1],
+    entry: args[separator + 2],
+    guard: guardFromArgs(),
+  };
+  // Like the real CLI, `mcp add` defaults to the local scope.
+  const scope = claudeScopeFromArgs("local");
+  if (scope === "user") writeState(entry);
+  else {
+    const scoped = readClaudeScopedState();
+    scoped[scope][projectKey()] = entry;
+    fs.writeFileSync(claudeScopedStatePath, JSON.stringify(scoped));
+  }
   console.log("Added stdio MCP server ast");
   process.exit(0);
 }
 
 if (executableName === "claude" && args[0] === "mcp" && args[1] === "remove") {
-  fs.rmSync(statePath, { force: true });
+  const scope = claudeScopeFromArgs("user");
+  if (scope === "user") fs.rmSync(statePath, { force: true });
+  else {
+    const scoped = readClaudeScopedState();
+    delete scoped[scope][projectKey()];
+    fs.writeFileSync(claudeScopedStatePath, JSON.stringify(scoped));
+  }
   console.log("Removed MCP server ast");
   process.exit(0);
 }

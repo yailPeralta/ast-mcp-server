@@ -238,6 +238,19 @@ A consumer that composes its own instructions file or manages its own skills can
 
 With both options, setup only inspects and registers or repairs the MCP entry. A skipped asset has no `skill` or `guidance` field in the per-agent result and no entry in `physical_writes`. Hermes and Copilot receive their guidance only through the skill, so `--no-skill` leaves them without a `guidance` field as well.
 
+Setup registers at user scope by default. For one repository, Claude Code can use the local or project scope instead:
+
+```bash
+ast-tool setup --agents claude --yes --no-guidance --scope project --project-root /path/to/repo
+```
+
+- `--scope local` or `--scope project` runs `claude mcp add --scope <scope>` and every other Claude Code command from the project root, and installs the skill under `<project-root>/.claude/skills/`. `--no-skill` still skips the skill.
+- `--project-root` defaults to the current directory, must be an existing directory, and is a usage error with the user scope.
+- These scopes accept only `--agents claude --yes`. They require `--no-guidance`, because the managed guidance has no project destination; setup never writes an instruction file in the repository.
+- The result carries `"scope": "local"` or `"scope": "project"`. A user-scope result has no `scope` field.
+
+Claude Code reports only the highest-precedence `ast` entry: local, then project, then user. An entry at a higher-precedence scope than the requested one that runs this package's entry point as a connected stdio server is reported as `unchanged`; any other such entry is a conflict, because it hides the requested scope. An entry at a lower-precedence scope leaves the requested scope to be registered.
+
 Guidance uses each client's verified global instruction contract rather than one universal filename:
 
 | Client   | Managed guidance destination                                                                                          |

@@ -11,9 +11,14 @@ export interface AgentTargetRuntime {
   run(args: readonly string[], input?: string): Promise<AgentTargetCommandResult>;
 }
 
+/** Where an agent stores the MCP entry. Only Claude Code honors a scope other than user. */
+export type AgentMcpScope = "user" | "local" | "project";
+
 export interface AgentTargetMcpContext {
   serverEntryPath: string;
   nodeExecutable: string;
+  /** The requested registration scope; user when omitted. */
+  scope?: AgentMcpScope;
 }
 
 export type AgentTargetMcpInspection =
@@ -32,7 +37,7 @@ export interface AgentTargetMcpCommands {
   /** Ordered commands inspection may run; later ones run only when earlier results allow it. */
   inspectCommands(context: AgentTargetMcpContext): readonly AgentCommand[];
   registerCommand(context: AgentTargetMcpContext): AgentCommand;
-  unregisterCommand(): AgentCommand;
+  unregisterCommand(context: AgentTargetMcpContext): AgentCommand;
   registerLegacyCommand(context: AgentTargetMcpContext): AgentCommand;
 }
 
@@ -47,7 +52,10 @@ export interface AgentTargetMcpAdapter {
     runtime: AgentTargetRuntime,
     context: AgentTargetMcpContext,
   ): Promise<AgentTargetCommandResult>;
-  unregister(runtime: AgentTargetRuntime): Promise<AgentTargetCommandResult>;
+  unregister(
+    runtime: AgentTargetRuntime,
+    context: AgentTargetMcpContext,
+  ): Promise<AgentTargetCommandResult>;
   registerLegacy(
     runtime: AgentTargetRuntime,
     context: AgentTargetMcpContext,
@@ -229,13 +237,11 @@ function cliMcpAdapter(adapter: AgentTargetCliMcpAdapter): AgentTargetMcpAdapter
   return {
     ...adapter,
     register: (runtime, context) => runAgentCommand(runtime, commands.registerCommand(context)),
-    unregister: (runtime) => runAgentCommand(runtime, commands.unregisterCommand()),
+    unregister: (runtime, context) => runAgentCommand(runtime, commands.unregisterCommand(context)),
     registerLegacy: (runtime, context) =>
       runAgentCommand(runtime, commands.registerLegacyCommand(context)),
   };
 }
-
-const CLAUDE_SCOPE = "user";
 
 function claudeRegisterCommand(context: AgentTargetMcpContext, guarded: boolean): AgentCommand {
   return {
@@ -243,7 +249,7 @@ function claudeRegisterCommand(context: AgentTargetMcpContext, guarded: boolean)
       "mcp",
       "add",
       "--scope",
-      CLAUDE_SCOPE,
+      context.scope ?? "user",
       ...(guarded ? ["--env", APPLY_GUARD_ALLOW_ENV] : []),
       "--transport",
       "stdio",
@@ -255,10 +261,69 @@ function claudeRegisterCommand(context: AgentTargetMcpContext, guarded: boolean)
   };
 }
 
+/** Claude Code reports only the highest-precedence entry: local, then project, then user. */
+const CLAUDE_SCOPE_PRECEDENCE: Record<AgentMcpScope, number> = { user: 0, project: 1, local: 2 };
+
+function reportedClaudeScope(label: string): AgentMcpScope | undefined {
+  const match = label.match(/^(user|local|project) config\b/i);
+  return match ? (match[1]!.toLowerCase() as AgentMcpScope) : undefined;
+}
+
+/**
+ * Classifies `claude mcp get ast` output against the requested scope. An entry at a lower
+ * precedence leaves the requested scope missing; one at a higher precedence shadows it and is
+ * accepted only when it already runs this package's entry point.
+ */
+function classifyClaudeEntry(
+  stdout: string,
+  context: AgentTargetMcpContext,
+): AgentTargetMcpInspection {
+  const requested = context.scope ?? "user";
+  const fields = new Map<string, string>();
+  for (const line of stdout.split(/\r?\n/)) {
+    const match = line.match(/^\s*(Scope|Status|Type|Command|Args):\s*(.*)$/i);
+    if (match) fields.set(match[1].toLowerCase(), match[2].trim());
+  }
+  const reported = reportedClaudeScope(fields.get("scope") ?? "");
+  const sameEntryPoint = expected(context, fields.get("command"), [fields.get("args")]);
+  const connectedStdio =
+    /connected/i.test(fields.get("status") ?? "") && fields.get("type")?.toLowerCase() === "stdio";
+  if (reported !== undefined && reported !== requested) {
+    if (CLAUDE_SCOPE_PRECEDENCE[reported] < CLAUDE_SCOPE_PRECEDENCE[requested]) {
+      return { status: "missing" };
+    }
+    // A shadowing entry is accepted only when it already serves this package.
+    return sameEntryPoint && connectedStdio
+      ? { status: "current" }
+      : {
+          status: "conflict",
+          detail: `The existing ${reported}-scoped 'ast' registration shadows the requested ${requested} scope and does not match this package.`,
+        };
+  }
+  const matches = reported === requested && connectedStdio && sameEntryPoint;
+  const hasEnvironment = /^\s*Environment:\s*$/im.test(stdout);
+  const inspection = matchingRegistration(
+    matches,
+    /(?:^|\s)AST_MCP_APPLY_GUARD\s*=\s*allow(?:\s|$)/m.test(stdout)
+      ? "current"
+      : hasEnvironment
+        ? "conflict"
+        : "repairable",
+  );
+  return inspection.status === "conflict"
+    ? {
+        ...inspection,
+        detail: `The existing ${requested}-scoped 'ast' registration does not match this package.`,
+      }
+    : inspection;
+}
+
 const claudeCommands: AgentTargetMcpCommands = {
   inspectCommands: () => [{ args: ["mcp", "get", MCP_SERVER_NAME] }],
   registerCommand: (context) => claudeRegisterCommand(context, true),
-  unregisterCommand: () => ({ args: ["mcp", "remove", MCP_SERVER_NAME, "--scope", CLAUDE_SCOPE] }),
+  unregisterCommand: (context) => ({
+    args: ["mcp", "remove", MCP_SERVER_NAME, "--scope", context.scope ?? "user"],
+  }),
   registerLegacyCommand: (context) => claudeRegisterCommand(context, false),
 };
 
@@ -272,31 +337,7 @@ const claudeMcp = cliMcpAdapter({
       return /no\s+mcp\s+server.*ast/i.test(output)
         ? { status: "missing" }
         : { status: "error", operation: "MCP inspection", result };
-    const fields = new Map<string, string>();
-    for (const line of result.stdout.split(/\r?\n/)) {
-      const match = line.match(/^\s*(Scope|Status|Type|Command|Args):\s*(.*)$/i);
-      if (match) fields.set(match[1].toLowerCase(), match[2].trim());
-    }
-    const matches =
-      /^user config\b/i.test(fields.get("scope") ?? "") &&
-      /connected/i.test(fields.get("status") ?? "") &&
-      fields.get("type")?.toLowerCase() === "stdio" &&
-      expected(context, fields.get("command"), [fields.get("args")]);
-    const hasEnvironment = /^\s*Environment:\s*$/im.test(result.stdout);
-    const inspection = matchingRegistration(
-      matches,
-      /(?:^|\s)AST_MCP_APPLY_GUARD\s*=\s*allow(?:\s|$)/m.test(result.stdout)
-        ? "current"
-        : hasEnvironment
-          ? "conflict"
-          : "repairable",
-    );
-    return inspection.status === "conflict"
-      ? {
-          ...inspection,
-          detail: "The existing user-scoped 'ast' registration does not match this package.",
-        }
-      : inspection;
+    return classifyClaudeEntry(result.stdout, context);
   },
   registrationAccepted: (result) => result.exitCode === 0,
   removalAccepted: (result) => result.exitCode === 0,

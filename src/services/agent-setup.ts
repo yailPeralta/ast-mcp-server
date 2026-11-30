@@ -34,6 +34,8 @@ import {
   classifyAgentVersion,
   getAgentTarget,
   MCP_SERVER_NAME,
+  type AgentMcpScope,
+  type AgentTargetMcpContext,
   type AgentTargetRuntime,
   type AgentTargetDefinition,
 } from "./agent-targets.js";
@@ -86,6 +88,14 @@ export interface RunAgentSetupOptions {
   skipSkill?: boolean;
   /** Leaves the managed guidance out: setup does not read, write or report it. */
   skipGuidance?: boolean;
+  /**
+   * Where Claude Code registers the server and installs the skill; user when omitted. The local
+   * and project scopes accept only Claude Code, require skipGuidance, and run Claude from
+   * projectRoot.
+   */
+  scope?: AgentMcpScope;
+  /** Absolute project root for the local and project scopes. */
+  projectRoot?: string;
   commandTimeoutMs?: number;
 }
 
@@ -110,6 +120,8 @@ export interface AgentSetupResult {
     args: [string];
   };
   agents: AgentSetupItem[];
+  /** Present only when setup ran at the local or project scope. */
+  scope?: Exclude<AgentMcpScope, "user">;
   correlation_id: string;
   physical_writes: Array<{
     path: string;
@@ -392,8 +404,7 @@ function targetRuntime(
 async function inspectMcp(
   agent: AgentId,
   detection: AgentDetection,
-  serverEntryPath: string,
-  nodeExecutable: string,
+  context: AgentTargetMcpContext,
   environment: NodeJS.ProcessEnv,
   timeoutMs: number,
   workingDirectory: string | undefined,
@@ -401,7 +412,7 @@ async function inspectMcp(
   const target = getAgentTarget(agent);
   const inspection = await target.mcp.inspect(
     targetRuntime(detection, environment, timeoutMs, workingDirectory),
-    { serverEntryPath, nodeExecutable },
+    context,
   );
   if (inspection.status === "error") {
     throw commandFailure(agent, inspection.operation, inspection.result);
@@ -468,8 +479,7 @@ async function verifyOpenCode(
 async function configureMcp(
   agent: AgentId,
   detection: AgentDetection,
-  serverEntryPath: string,
-  nodeExecutable: string,
+  context: AgentTargetMcpContext,
   environment: NodeJS.ProcessEnv,
   timeoutMs: number,
   workingDirectory: string | undefined,
@@ -477,7 +487,7 @@ async function configureMcp(
   const target = getAgentTarget(agent);
   const added = await target.mcp.register(
     targetRuntime(detection, environment, timeoutMs, workingDirectory),
-    { serverEntryPath, nodeExecutable },
+    context,
   );
   if (!target.mcp.registrationAccepted(added)) {
     throw commandFailure(agent, "MCP registration", added);
@@ -485,8 +495,7 @@ async function configureMcp(
   const verified = await inspectMcp(
     agent,
     detection,
-    serverEntryPath,
-    nodeExecutable,
+    context,
     environment,
     timeoutMs,
     workingDirectory,
@@ -503,15 +512,13 @@ async function configureMcp(
 async function repairMcp(
   agent: AgentId,
   detection: AgentDetection,
-  serverEntryPath: string,
-  nodeExecutable: string,
+  context: AgentTargetMcpContext,
   environment: NodeJS.ProcessEnv,
   timeoutMs: number,
   workingDirectory: string | undefined,
 ): Promise<void> {
   const target = getAgentTarget(agent);
   const runtime = targetRuntime(detection, environment, timeoutMs, workingDirectory);
-  const context = { serverEntryPath, nodeExecutable };
   const authenticated = await target.mcp.inspect(runtime, context);
   if (authenticated.status !== "repairable") {
     throw new AgentSetupError(
@@ -556,7 +563,7 @@ async function repairMcp(
   try {
     let removalError: unknown;
     try {
-      const removed = await target.mcp.unregister(runtime);
+      const removed = await target.mcp.unregister(runtime, context);
       if (!target.mcp.removalAccepted(removed)) {
         removalError = commandFailure(agent, "legacy MCP removal", removed);
       }
@@ -670,9 +677,12 @@ async function runAgentSetupFrom(
   options: RunAgentSetupOptions,
   neutralDirectory: string,
 ): Promise<AgentSetupResult> {
+  const projectScope = options.scope !== undefined && options.scope !== "user";
   const workingDirectoryFor = (agent: AgentId): string | undefined => {
     const target: AgentTargetDefinition = getAgentTarget(agent);
-    return target.scopeFollowsWorkingDirectory ? neutralDirectory : undefined;
+    if (!target.scopeFollowsWorkingDirectory) return undefined;
+    // At a project scope the entry belongs to the project root, so Claude runs from there.
+    return projectScope ? options.projectRoot : neutralDirectory;
   };
   const correlationId = randomUUID();
   const environment = options.environment ?? process.env;
@@ -682,6 +692,34 @@ async function runAgentSetupFrom(
   if (requested.length === 0) {
     throw new AgentSetupError("At least one agent must be selected.", "SETUP_NO_AGENTS");
   }
+  if (projectScope) {
+    if (requested.length !== 1 || requested[0] !== "claude") {
+      throw new AgentSetupError(
+        `The ${options.scope} scope is supported only for Claude Code.`,
+        "SETUP_SCOPE_UNSUPPORTED",
+        { scope: options.scope },
+      );
+    }
+    if (!options.skipGuidance) {
+      throw new AgentSetupError(
+        `The ${options.scope} scope has no project destination for the managed guidance; skip it.`,
+        "SETUP_SCOPE_UNSUPPORTED",
+        { scope: options.scope },
+      );
+    }
+    if (options.projectRoot === undefined || !path.isAbsolute(options.projectRoot)) {
+      throw new AgentSetupError(
+        `The ${options.scope} scope requires an absolute project root.`,
+        "SETUP_SCOPE_UNSUPPORTED",
+        { scope: options.scope },
+      );
+    }
+  }
+  const mcpContext: AgentTargetMcpContext = {
+    serverEntryPath: options.serverEntryPath,
+    nodeExecutable,
+    ...(projectScope ? { scope: options.scope } : {}),
+  };
 
   const detectionMap = new Map(options.detections.map((item) => [item.id, item]));
   for (const agent of requested) {
@@ -773,8 +811,7 @@ async function runAgentSetupFrom(
         : inspectMcp(
             agent,
             detectionMap.get(agent)!,
-            options.serverEntryPath,
-            nodeExecutable,
+            mcpContext,
             environment,
             timeoutMs,
             workingDirectoryFor(agent),
@@ -804,7 +841,9 @@ async function runAgentSetupFrom(
     if (!options.skipSkill)
       skillPlan = await planBundledSkillInstallation({
         target: requested,
-        scope: "user",
+        ...(projectScope
+          ? { scope: "project", projectRoot: options.projectRoot }
+          : { scope: "user" }),
         force: options.forceSkill ?? false,
         sourceSkillPath: options.sourceSkillPath,
         releaseManifestPath: options.releaseManifestPath,
@@ -887,8 +926,7 @@ async function runAgentSetupFrom(
           await repairMcp(
             agent,
             detection,
-            options.serverEntryPath,
-            nodeExecutable,
+            mcpContext,
             environment,
             timeoutMs,
             workingDirectoryFor(agent),
@@ -897,8 +935,7 @@ async function runAgentSetupFrom(
           await configureMcp(
             agent,
             detection,
-            options.serverEntryPath,
-            nodeExecutable,
+            mcpContext,
             environment,
             timeoutMs,
             workingDirectoryFor(agent),
@@ -943,6 +980,7 @@ async function runAgentSetupFrom(
     command: "setup",
     server: { name: MCP_SERVER_NAME, command: nodeExecutable, args: [options.serverEntryPath] },
     agents: completed,
+    ...(projectScope ? { scope: options.scope as Exclude<AgentMcpScope, "user"> } : {}),
     correlation_id: correlationId,
     physical_writes: physicalWrites,
   };
