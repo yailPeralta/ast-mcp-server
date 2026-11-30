@@ -41,7 +41,7 @@ import { NO_REQUEST_CONTEXT, type RequestContext } from "./request-context.js";
 import { executableDeclaration } from "./symbols.js";
 import { buildClassScaffold, type ClassScaffoldSpec } from "./scaffold.js";
 import { withWorkspaceFileLock, type RuntimeStateOptions } from "./runtime-state.js";
-import { assertSafeOperationFile } from "./safe-file.js";
+import { assertSafeOperationFile, isSameFilePath } from "./safe-file.js";
 import { createWorkspaceSnapshot, hashBytes, hashWorkspaceFiles } from "./workspace.js";
 
 const DEFAULT_OPERATION_TTL_MS = 15 * 60 * 1000;
@@ -279,7 +279,9 @@ function collectPlannedTextChanges(
     const afterText = updated.get(absolutePath) ?? null;
     if (beforeText === afterText) continue;
     changes.push({
-      absolutePath,
+      // ts-morph reports forward slashes; resolve to the native form that the workspace
+      // snapshot (keyed by realpathSync) and the safety checks use.
+      absolutePath: path.resolve(absolutePath),
       file: path.relative(projectRoot, absolutePath),
       beforeText,
       afterText,
@@ -339,11 +341,7 @@ function assertSafeNewOperationFile(
     throw new Error(`Operation target parent must be a real directory: ${displayPath}`);
   }
   const canonicalParent = realpathSync(parentPath);
-  const sameParent =
-    process.platform === "win32"
-      ? canonicalParent.toLowerCase() === parentPath.toLowerCase()
-      : canonicalParent === parentPath;
-  if (!sameParent) {
+  if (!isSameFilePath(canonicalParent, parentPath)) {
     throw new Error(`Operation target parent traverses a symbolic link: ${displayPath}`);
   }
   const uid = process.getuid?.();
