@@ -48,6 +48,7 @@ import {
   resolveCliBatchProject,
 } from "./services/cli-project-discovery.js";
 import { runDoctor } from "./services/doctor.js";
+import { readManagedGuidanceText } from "./services/managed-guidance.js";
 
 interface CliFailure {
   status: "error";
@@ -82,6 +83,7 @@ function usage(): string {
     "  ast-tool cache inspect",
     "  ast-tool cache clear --yes",
     "  ast-tool doctor [--project <config-or-dir>]",
+    "  ast-tool guidance",
     "  ast-tool install-skill [claude|hermes|all] [--scope user|project] [--project-root <path>] [--force]",
     "  ast-tool setup [--agents claude,hermes|all --yes] [--force-skill] [--no-skill] [--no-guidance] [--dry-run]",
     "  ast-tool setup --agents claude --yes --no-guidance --scope local|project [--project-root <path>] [--force-skill] [--no-skill] [--dry-run]",
@@ -450,6 +452,28 @@ export async function runCli(args: string[]): Promise<unknown> {
       throw new CliError(
         error instanceof Error ? error.message : String(error),
         "SETUP_ERROR",
+        1,
+        command,
+        undefined,
+        { cause: error },
+      );
+    }
+  }
+
+  if (command === "guidance") {
+    if (commandArgs.length !== 0) throw new CliError(usage(), "USAGE", 2, command);
+    try {
+      const executablePath = process.argv[1];
+      if (!executablePath) {
+        throw new Error("Cannot resolve the ast-tool executable path.");
+      }
+      const assets = await resolveBundledSkillAssets(executablePath);
+      const guidance = await readManagedGuidanceText(assets.guidancePath);
+      return { status: "ok", command: "guidance", ...guidance };
+    } catch (error) {
+      throw new CliError(
+        error instanceof Error ? error.message : String(error),
+        "GUIDANCE_ERROR",
         1,
         command,
         undefined,

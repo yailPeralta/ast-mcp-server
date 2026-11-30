@@ -783,6 +783,23 @@ try {
   ) {
     throw new Error(`Agent setup was not idempotent: ${JSON.stringify(agentSetupReplay)}`);
   }
+  const guidance = await invoke(["guidance"]);
+  const guidanceBegin = `<!-- ast-tool:structural-code-editing guidance ${guidance.version} begin -->\n`;
+  const guidanceEnd = `\n<!-- ast-tool:structural-code-editing guidance ${guidance.version} end -->`;
+  const blockStart = claudeGuidance.indexOf(guidanceBegin);
+  const blockEnd = claudeGuidance.indexOf(guidanceEnd);
+  if (
+    guidance.status !== "ok" ||
+    guidance.command !== "guidance" ||
+    guidance.version !== "v1" ||
+    blockStart < 0 ||
+    blockEnd < blockStart ||
+    guidance.text !== claudeGuidance.slice(blockStart + guidanceBegin.length, blockEnd)
+  ) {
+    throw new Error(
+      `Guidance output does not match the managed block: ${JSON.stringify(guidance)}`,
+    );
+  }
   const doctor = await invoke(["doctor", "--project", fixtureRoot]);
   if (
     doctor.schema_version !== 1 ||
@@ -863,6 +880,8 @@ try {
     ["upgrade", "--yes"],
     ["upgrade", "--unknown"],
     ["doctor", "--unknown"],
+    ["guidance", "--print"],
+    ["guidance", "extra"],
   ]) {
     const failed = await invokeFailure(args);
     const error = JSON.parse(failed.stderr);
@@ -872,7 +891,7 @@ try {
   }
 
   process.stdout.write(
-    `${JSON.stringify({ status: "ok", transport: "bash-cli", read_invocations: 2, toon_output: true, persisted_apply: true, lock_contention: true, replay: true, project_discovery: true, doctor: true, skill_installation: true, agent_setup: true, upgrade_preflight: true, cache_inspect: true, cache_clear: true, cache_confirmation: true, cache_unknown_preserved: true, cache_redacted_failure: true })}\n`,
+    `${JSON.stringify({ status: "ok", transport: "bash-cli", read_invocations: 2, toon_output: true, persisted_apply: true, lock_contention: true, replay: true, project_discovery: true, doctor: true, skill_installation: true, agent_setup: true, guidance: true, upgrade_preflight: true, cache_inspect: true, cache_clear: true, cache_confirmation: true, cache_unknown_preserved: true, cache_redacted_failure: true })}\n`,
   );
 } finally {
   await rm(fixtureRoot, { recursive: true, force: true });

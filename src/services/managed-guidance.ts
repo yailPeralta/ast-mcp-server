@@ -15,9 +15,10 @@ import {
   type ManagedFileStatus,
 } from "./managed-file.js";
 
-const BEGIN_MARKER = "<!-- ast-tool:structural-code-editing guidance v1 begin -->";
-const END_MARKER = "<!-- ast-tool:structural-code-editing guidance v1 end -->";
 const MARKER_NAMESPACE = "ast-tool:structural-code-editing guidance";
+const GUIDANCE_VERSION = "v1";
+const BEGIN_MARKER = `<!-- ${MARKER_NAMESPACE} ${GUIDANCE_VERSION} begin -->`;
+const END_MARKER = `<!-- ${MARKER_NAMESPACE} ${GUIDANCE_VERSION} end -->`;
 
 type GuidanceAgent = AgentId;
 export type GuidanceStatus = ManagedFileStatus | "skill_only";
@@ -31,6 +32,12 @@ export interface ManagedGuidanceInstallation {
 export interface ManagedGuidancePlan {
   installations: ManagedGuidanceInstallation[];
   files: ManagedFilePlan[];
+}
+
+/** The guidance text that setup writes between its managed markers, and the marker version. */
+export interface ManagedGuidanceText {
+  version: string;
+  text: string;
 }
 
 export interface PlanManagedGuidanceOptions {
@@ -195,8 +202,7 @@ function newlineFor(text: string): "\r\n" | "\n" {
 }
 
 function canonicalBlock(guidance: string, newline: "\r\n" | "\n"): string {
-  const normalized = guidance.replaceAll("\r\n", "\n").replaceAll("\r", "\n").trimEnd();
-  return [BEGIN_MARKER, normalized, END_MARKER].join(newline);
+  return [BEGIN_MARKER, guidance, END_MARKER].join(newline);
 }
 
 function postimageFor(content: Buffer, guidance: string, destination: string): Buffer {
@@ -228,18 +234,29 @@ function postimageFor(content: Buffer, guidance: string, destination: string): B
   ]);
 }
 
-export async function planManagedGuidance(
-  options: PlanManagedGuidanceOptions,
-): Promise<ManagedGuidancePlan> {
-  const guidancePath = path.resolve(options.sourceGuidancePath);
+/**
+ * Reads the bundled guidance and returns the exact text setup writes inside its managed block.
+ */
+export async function readManagedGuidanceText(
+  sourceGuidancePath: string,
+): Promise<ManagedGuidanceText> {
+  const guidancePath = path.resolve(sourceGuidancePath);
   if ((await regularFileSize(guidancePath)) === undefined) {
     throw new Error(`Bundled guidance is missing: ${guidancePath}`);
   }
   const guidanceBuffer = await readFile(guidancePath);
-  const { text: guidance } = decodeUtf8(guidanceBuffer, guidancePath);
-  if (guidance.trim().length === 0 || guidance.includes(MARKER_NAMESPACE)) {
+  const { text: source } = decodeUtf8(guidanceBuffer, guidancePath);
+  if (source.trim().length === 0 || source.includes(MARKER_NAMESPACE)) {
     throw new Error("Bundled guidance must be non-empty and marker-free.");
   }
+  const text = source.replaceAll("\r\n", "\n").replaceAll("\r", "\n").trimEnd();
+  return { version: GUIDANCE_VERSION, text };
+}
+
+export async function planManagedGuidance(
+  options: PlanManagedGuidanceOptions,
+): Promise<ManagedGuidancePlan> {
+  const { text: guidance } = await readManagedGuidanceText(options.sourceGuidancePath);
 
   const destinations = await resolveDestinations(options);
   const filesByPath = new Map<string, ManagedFilePlan>();
