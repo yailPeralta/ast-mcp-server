@@ -238,6 +238,14 @@ A consumer that composes its own instructions file or manages its own skills can
 
 With both options, setup only inspects and registers or repairs the MCP entry. A skipped asset has no `skill` or `guidance` field in the per-agent result and no entry in `physical_writes`. Hermes and Copilot receive their guidance only through the skill, so `--no-skill` leaves them without a `guidance` field as well.
 
+A consumer that uses `--no-guidance` and still wants the guidance in its own instructions file can embed it from `ast-tool guidance`. The command takes no options, reads nothing outside the installed package, and prints:
+
+```json
+{ "status": "ok", "command": "guidance", "version": "v1", "text": "..." }
+```
+
+`text` is exactly the text setup writes between its managed markers, with LF newlines and no trailing newline. `version` is the version in those markers (`ast-tool:structural-code-editing guidance v1`). Do not read the bundled `guidance.md` from the package directory; its path is not a supported interface.
+
 Setup registers at user scope by default. For one repository, Claude Code can use the local or project scope instead:
 
 ```bash
