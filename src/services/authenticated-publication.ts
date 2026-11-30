@@ -156,8 +156,18 @@ export async function rollbackOwnedCommit(
   if (!restored) return { state: "ambiguous", phase: "rollback" };
   return { state: "rolled_back", reason: "conflict" };
 }
+/**
+ * Whether this host can run authenticated publication at all. The primitives (procfs descriptor
+ * paths and GNU `mv --exchange`) exist only on Linux; elsewhere apply can never succeed.
+ */
+export function isPublicationPlatformSupported(
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  return platform === "linux";
+}
+
 export async function publishAuthenticated(plan: PublicationPlan): Promise<PublicationResult> {
-  if (process.platform !== "linux") return { state: "pre_effect", reason: "unsupported" };
+  if (!isPublicationPlatformSupported()) return { state: "pre_effect", reason: "unsupported" };
   await plan.beforePublish?.();
   if (plan.kind === "creation") {
     await linkHeldFile(plan.stage, plan.directory, plan.destinationBasename).catch(() => undefined);

@@ -19,6 +19,8 @@ Published v0.12.0 requires Node.js `>=22.13.0`; its immutable matrix targets exa
 
 The checked-evidence freezer requires GNU coreutils 9.7 `mv` with `--update=none-fail`, `--no-copy`, and `--no-target-directory`. Structural apply and managed setup-file mutation additionally require that same `mv` with `--exchange`, GNU coreutils `ln -L -T`, procfs descriptor paths at `/proc/self/fd`, `O_DIRECTORY`/`O_NOFOLLOW`, and successful owned link/exchange identity probes on each destination parent filesystem before source effects. Missing, denied, or behaviorally incompatible primitives fail closed; there is no rename, copy/delete, or pathname-only fallback. Equivalent semantics have not been verified on other operating systems, architectures, or filesystems.
 
+Because those primitives exist only on Linux, the server does not list `ast_apply_operation` in `tools/list` on any other platform (macOS and Windows included), even with `AST_MCP_APPLY_GUARD=allow`. A client can therefore tell from `tools/list`, without calling the tool, that apply is unavailable on the current host. The read tools and the prepare tools stay listed; prepared plans can still be reviewed with `ast_get_operation_preview`. On Linux, a host that lacks a primitive still lists apply, and apply fails closed with `MUTATION_BLOCKED` before writing anything.
+
 ## Local stdio trust boundary
 
 `ast-mcp-server` is a local stdio process. It inherits the invoking user's filesystem authority, and an MCP client may request any `project_root` or `tsconfig.json` that user can access.
