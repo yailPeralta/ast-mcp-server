@@ -21,6 +21,7 @@ import {
   resolveServerEntryPath,
   runAgentSetup,
 } from "./services/agent-setup.js";
+import { planAgentUninstall, runAgentUninstall } from "./services/agent-uninstall.js";
 import {
   installBundledSkill,
   resolveBundledSkillAssets,
@@ -30,8 +31,10 @@ import {
 import {
   assertSetupProjectRoot,
   parseSetupArgs,
+  parseUninstallArgs,
   SetupUsageError,
   type SetupArgs,
+  type UninstallArgs,
 } from "./services/setup-args.js";
 import {
   promptForAgentSelection,
@@ -87,6 +90,8 @@ function usage(): string {
     "  ast-tool install-skill [claude|hermes|all] [--scope user|project] [--project-root <path>] [--force]",
     "  ast-tool setup [--agents claude,hermes|all --yes] [--force-skill] [--no-skill] [--no-guidance] [--dry-run]",
     "  ast-tool setup --agents claude --yes --no-guidance --scope local|project [--project-root <path>] [--force-skill] [--no-skill] [--dry-run]",
+    "  ast-tool uninstall --agents claude,hermes|all --yes [--no-skill] [--no-guidance] [--dry-run]",
+    "  ast-tool uninstall --agents claude --yes --no-guidance --scope local|project [--project-root <path>] [--no-skill] [--dry-run]",
     "  ast-tool upgrade [--check]",
   ].join("\n");
 }
@@ -240,6 +245,43 @@ function parseSetupCommandArgs(args: string[]): SetupArgs {
     }
     throw error;
   }
+}
+
+function parseUninstallCommandArgs(args: string[]): UninstallArgs {
+  try {
+    return parseUninstallArgs(args, process.cwd());
+  } catch (error) {
+    if (error instanceof SetupUsageError) {
+      throw new CliError(error.detail ?? usage(), "USAGE", 2, "uninstall", undefined, {
+        cause: error,
+      });
+    }
+    throw error;
+  }
+}
+
+/** Maps a setup or uninstall failure to its CLI error, keeping the agent error code. */
+function agentCommandError(error: unknown, command: string, fallbackCode: string): CliError {
+  if (error instanceof CliError) return error;
+  if (error instanceof AgentSetupError) {
+    return new CliError(
+      error.message,
+      error.code,
+      1,
+      command,
+      undefined,
+      { cause: error },
+      error.details,
+    );
+  }
+  return new CliError(
+    error instanceof Error ? error.message : String(error),
+    fallbackCode,
+    1,
+    command,
+    undefined,
+    { cause: error },
+  );
 }
 
 async function parseDocumentForCommand(source: string, command: string) {
@@ -435,28 +477,44 @@ export async function runCli(args: string[]): Promise<unknown> {
           : { scope: options.scope, projectRoot: options.projectRoot }),
       });
     } catch (error) {
-      if (error instanceof CliError) {
-        throw error;
+      throw agentCommandError(error, command, "SETUP_ERROR");
+    }
+  }
+
+  if (command === "uninstall") {
+    const options = parseUninstallCommandArgs(commandArgs);
+    if (options.projectRoot !== undefined) {
+      await assertSetupProjectRoot(options.projectRoot).catch((error: unknown) => {
+        throw error instanceof SetupUsageError
+          ? new CliError(error.message, "USAGE", 2, command, undefined, { cause: error })
+          : error;
+      });
+    }
+    try {
+      // Like setup: a dry run only resolves the agents from PATH.
+      const detections = await (options.dryRun ? locateInstalledAgents : detectInstalledAgents)({
+        agents: agentsToProbe(options.agents),
+      });
+      const executablePath = process.argv[1];
+      if (!executablePath) {
+        throw new Error("Cannot resolve the ast-tool executable path.");
       }
-      if (error instanceof AgentSetupError) {
-        throw new CliError(
-          error.message,
-          error.code,
-          1,
-          command,
-          undefined,
-          { cause: error },
-          error.details,
-        );
-      }
-      throw new CliError(
-        error instanceof Error ? error.message : String(error),
-        "SETUP_ERROR",
-        1,
-        command,
-        undefined,
-        { cause: error },
-      );
+      const assets = await resolveBundledSkillAssets(executablePath);
+      return await (options.dryRun ? planAgentUninstall : runAgentUninstall)({
+        agents: resolveAgentSelection(options.agents, detections),
+        detections,
+        sourceSkillPath: assets.skillPath,
+        sourceGuidancePath: assets.guidancePath,
+        releaseManifestPath: assets.releasesPath,
+        serverEntryPath: await resolveServerEntryPath(executablePath),
+        skipSkill: options.noSkill,
+        skipGuidance: options.noGuidance,
+        ...(options.scope === "user"
+          ? {}
+          : { scope: options.scope, projectRoot: options.projectRoot }),
+      });
+    } catch (error) {
+      throw agentCommandError(error, command, "UNINSTALL_ERROR");
     }
   }
 

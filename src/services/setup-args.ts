@@ -35,7 +35,37 @@ function optionValue(args: string[], index: number): string | undefined {
   return value && !value.startsWith("--") ? value : undefined;
 }
 
+/** What uninstall accepts: setup's non-interactive options without --force-skill. */
+export type UninstallArgs = Omit<SetupArgs, "forceSkill" | "agents" | "yes"> & {
+  agents: AgentSelectionRequest;
+  yes: true;
+};
+
 export function parseSetupArgs(args: string[], cwd: string): SetupArgs {
+  return parseAgentCommandArgs(args, cwd, "setup");
+}
+
+/** Applies every setup usage rule; uninstall also requires --agents and --yes. */
+export function parseUninstallArgs(args: string[], cwd: string): UninstallArgs {
+  if (args.includes("--force-skill")) throw new SetupUsageError();
+  const parsed = parseAgentCommandArgs(args, cwd, "uninstall");
+  if (parsed.agents === undefined) throw new SetupUsageError();
+  return {
+    agents: parsed.agents,
+    yes: true,
+    noSkill: parsed.noSkill,
+    noGuidance: parsed.noGuidance,
+    dryRun: parsed.dryRun,
+    scope: parsed.scope,
+    ...(parsed.projectRoot === undefined ? {} : { projectRoot: parsed.projectRoot }),
+  };
+}
+
+function parseAgentCommandArgs(
+  args: string[],
+  cwd: string,
+  command: "setup" | "uninstall",
+): SetupArgs {
   let agents: AgentSelectionRequest | undefined;
   let yes = false;
   let forceSkill = false;
@@ -107,8 +137,11 @@ export function parseSetupArgs(args: string[], cwd: string): SetupArgs {
     (!Array.isArray(agents) || agents.length !== 1 || agents[0] !== "claude")
   ) {
     throw new SetupUsageError(
-      `The ${effectiveScope} scope is supported only for Claude Code in non-interactive setup; use --agents claude --yes.`,
+      `The ${effectiveScope} scope is supported only for Claude Code in non-interactive ${command}; use --agents claude --yes.`,
     );
+  }
+  if (command === "uninstall" && (agents === undefined || !yes)) {
+    throw new SetupUsageError("Uninstall is non-interactive and requires both --agents and --yes.");
   }
   if ((agents === undefined) === yes) {
     throw new SetupUsageError(

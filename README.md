@@ -300,6 +300,27 @@ From a source checkout, replace `ast-tool` with `yarn setup` in those commands.
 
 OpenCode 1.18.18 or newer is required. Because `opencode mcp add` ignores custom config routing, setup updates only `mcp.ast` in `OPENCODE_CONFIG`, then `OPENCODE_CONFIG_DIR/opencode.json`, then `~/.config/opencode/opencode.json`. JSONC comments, unrelated keys, and file mode are preserved. OpenCode's nominally diagnostic config command normalizes both routed config files, so setup runs discovery and verification against disposable copies while retaining the selected config bytes and fails closed if the planned real destination changes. Gemini setup may require trusting the current folder before registration. Diagnostics use a correlation ID and omit command arguments, environment, credentials, and raw provider output; setup failures may include a bounded destination path so the operator can inspect an uncertain or pending write.
 
+### Uninstall
+
+`ast-tool uninstall` removes what setup installed. It takes the same agent and scope options as setup, without `--force-skill`, and is non-interactive only:
+
+```bash
+ast-tool uninstall --agents claude,codex --yes
+ast-tool uninstall --agents claude --yes --no-guidance --scope project --project-root /path/to/repo
+```
+
+Uninstall derives every destination and command from the same planners and command builders setup uses, and removes only what still matches what setup writes:
+
+- MCP: it inspects the entry exactly as setup does. An entry that is this package's at the requested scope is unregistered, and a second inspection must then find none. A foreign entry, or one that is this package's but only through a higher-precedence Claude Code scope, is left in place and reported. OpenCode loses only `mcp.ast`, and only when it is the entry setup writes; an `mcp` object left empty goes with it, and a configuration file left as an empty object is deleted.
+- Skill: removed only when its files are exactly a skill version this package shipped, per the bundled release manifest. Its directory is removed only when it is empty afterwards.
+- Guidance: the managed block is removed only when it is exactly the block setup writes. The rest of the file is kept byte for byte, and a file left with only whitespace is deleted. Hermes and Copilot have no guidance file.
+
+Anything edited is preserved. `--no-skill` and `--no-guidance` leave that asset out, and the local and project scopes follow setup's rules. The result uses schema `version: 2` with `"command": "uninstall"`: per agent `mcp`, `skill`, and `guidance` are `removed`, `absent`, or `preserved` (`skill_only` for guidance that travels in the skill), `physical_writes` lists each file `removed` or `updated`, and `preserved` lists what was left with its `asset`, `path` or `agent`, and `reason`. A second uninstall reports everything `absent`. Directories setup created above the skill directory are left in place.
+
+`--dry-run` follows setup's rules: it runs no agent command, writes nothing, creates no temporary directory, and needs an explicit `--agents` list. Its `files` are exact (`removed`, `updated`, or `preserved` with a `reason`); per agent it plans the inspection and the `branches`: `current` and `repairable` unregister and inspect again, `missing` does nothing, and `conflict` or `shadowed` preserve the entry.
+
+To remove a registration by hand instead, use the client's own command, for example `claude mcp remove ast -s user`, then delete the `structural-code-editing` skill directory and the managed guidance block between its markers.
+
 ## Install the agent skill
 
 The package bundles a `structural-code-editing` skill that teaches an agent when to use the AST tools, how to minimize context, and how to review mutations safely. Install it for both Claude Code and Hermes with one command:
@@ -391,7 +412,7 @@ Project-scoped read and prepare tools require `project_root`. Claude should pass
 | A known multi-step read pipeline                 | `ast-tool run pipeline.json` through Bash |
 | Prepare now and apply in a later process         | `ast-tool run`, then `ast-tool apply`     |
 
-Use `/mcp` inside Claude Code to inspect server status and tools. Outside the session, use `claude mcp list`, `claude mcp get ast`, or `claude mcp remove ast -s user`.
+Use `/mcp` inside Claude Code to inspect server status and tools. Outside the session, use `claude mcp list` or `claude mcp get ast`. To remove what setup installed, use `ast-tool uninstall --agents claude --yes`.
 
 ## Other MCP clients
 

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   assertSetupProjectRoot,
   parseSetupArgs,
+  parseUninstallArgs,
   SetupUsageError,
 } from "../src/services/setup-args.js";
 
@@ -161,5 +162,75 @@ describe("setup project root validation", () => {
       SetupUsageError,
     );
     await expect(assertSetupProjectRoot(file)).rejects.toThrow(/not a directory/);
+  });
+});
+
+function uninstallUsageFailure(args: string[]): SetupUsageError {
+  try {
+    parseUninstallArgs(args, cwd);
+  } catch (error) {
+    expect(error).toBeInstanceOf(SetupUsageError);
+    return error as SetupUsageError;
+  }
+  throw new Error(`Expected a usage error for: uninstall ${args.join(" ")}`);
+}
+
+describe("uninstall argument parsing", () => {
+  it("mirrors the setup options without --force-skill", () => {
+    expect(parseUninstallArgs(["--agents", "claude,hermes", "--yes"], cwd)).toEqual({
+      agents: ["claude", "hermes"],
+      yes: true,
+      noSkill: false,
+      noGuidance: false,
+      dryRun: false,
+      scope: "user",
+    });
+    expect(
+      parseUninstallArgs(["--agents", "codex", "--yes", "--no-skill", "--no-guidance"], cwd),
+    ).toMatchObject({ noSkill: true, noGuidance: true });
+  });
+
+  it("accepts --agents all only without --dry-run, like setup", () => {
+    expect(parseUninstallArgs(["--agents", "all", "--yes"], cwd)).toMatchObject({
+      agents: { mode: "all" },
+    });
+    expect(uninstallUsageFailure(["--agents", "all", "--yes", "--dry-run"]).message).toMatch(
+      /--dry-run.*--agents/,
+    );
+    expect(parseUninstallArgs(["--agents", "claude", "--yes", "--dry-run"], cwd)).toMatchObject({
+      dryRun: true,
+    });
+  });
+
+  it.each([[[]], [["--agents", "claude"]], [["--yes"]]])(
+    "is non-interactive only and requires --agents and --yes: %j",
+    (args) => {
+      expect(uninstallUsageFailure(args).message).toMatch(/uninstall.*--agents.*--yes/i);
+    },
+  );
+
+  it("rejects --force-skill", () => {
+    uninstallUsageFailure(["--agents", "claude", "--yes", "--force-skill"]);
+  });
+
+  it.each(["local", "project"] as const)(
+    "accepts the %s scope only for Claude with --no-guidance",
+    (scope) => {
+      expect(parseUninstallArgs([...claudeProject, "--scope", scope], cwd)).toMatchObject({
+        scope,
+        projectRoot: cwd,
+      });
+      expect(
+        uninstallUsageFailure(["--agents", "hermes", "--yes", "--no-guidance", "--scope", scope])
+          .message,
+      ).toMatch(/only.*claude/i);
+      expect(
+        uninstallUsageFailure(["--agents", "claude", "--yes", "--scope", scope]).message,
+      ).toContain("--no-guidance");
+    },
+  );
+
+  it("rejects a project root with the user scope", () => {
+    uninstallUsageFailure(["--agents", "claude", "--yes", "--project-root", "/repo"]);
   });
 });
