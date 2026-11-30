@@ -26,12 +26,16 @@ import {
   type SkillTargetSelection,
 } from "./services/skill-installer.js";
 import {
-  parseAgentsArgument,
+  assertSetupProjectRoot,
+  parseSetupArgs,
+  SetupUsageError,
+  type SetupArgs,
+} from "./services/setup-args.js";
+import {
   promptForAgentSelection,
   agentsToProbe,
   resolveAgentSelection,
   type AgentId,
-  type AgentSelectionRequest,
 } from "./services/setup-wizard.js";
 import { runUpgradeLease, UpgradeCommandError } from "./services/upgrade-command.js";
 import { reconcileUpgrade } from "./services/upgrade-reconcile.js";
@@ -78,6 +82,7 @@ function usage(): string {
     "  ast-tool doctor [--project <config-or-dir>]",
     "  ast-tool install-skill [claude|hermes|all] [--scope user|project] [--project-root <path>] [--force]",
     "  ast-tool setup [--agents claude,hermes|all --yes] [--force-skill] [--no-skill] [--no-guidance]",
+    "  ast-tool setup --agents claude --yes --no-guidance --scope local|project [--project-root <path>] [--force-skill] [--no-skill]",
     "  ast-tool upgrade [--check]",
   ].join("\n");
 }
@@ -222,76 +227,15 @@ function parseInstallSkillArgs(args: string[]): InstallSkillArgs {
   return { target, scope, ...(projectRoot ? { projectRoot } : {}), force };
 }
 
-interface SetupArgs {
-  agents?: AgentSelectionRequest;
-  yes: boolean;
-  forceSkill: boolean;
-  noSkill: boolean;
-  noGuidance: boolean;
-}
-
-function parseSetupArgs(args: string[]): SetupArgs {
-  let agents: AgentSelectionRequest | undefined;
-  let yes = false;
-  let forceSkill = false;
-  let noSkill = false;
-  let noGuidance = false;
-
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index]!;
-    if (argument === "--agents") {
-      const value = args[index + 1];
-      if (agents !== undefined || !value || value.startsWith("--")) {
-        throw new CliError(usage(), "USAGE", 2, "setup");
-      }
-      try {
-        agents = parseAgentsArgument(value);
-      } catch (error) {
-        throw new CliError(
-          error instanceof Error ? error.message : String(error),
-          "USAGE",
-          2,
-          "setup",
-          undefined,
-          { cause: error },
-        );
-      }
-      index += 1;
-      continue;
+function parseSetupCommandArgs(args: string[]): SetupArgs {
+  try {
+    return parseSetupArgs(args, process.cwd());
+  } catch (error) {
+    if (error instanceof SetupUsageError) {
+      throw new CliError(error.detail ?? usage(), "USAGE", 2, "setup", undefined, { cause: error });
     }
-    if (argument === "--yes") {
-      if (yes) throw new CliError(usage(), "USAGE", 2, "setup");
-      yes = true;
-      continue;
-    }
-    if (argument === "--force-skill") {
-      if (forceSkill) throw new CliError(usage(), "USAGE", 2, "setup");
-      forceSkill = true;
-      continue;
-    }
-    if (argument === "--no-skill") {
-      if (noSkill) throw new CliError(usage(), "USAGE", 2, "setup");
-      noSkill = true;
-      continue;
-    }
-    if (argument === "--no-guidance") {
-      if (noGuidance) throw new CliError(usage(), "USAGE", 2, "setup");
-      noGuidance = true;
-      continue;
-    }
-    throw new CliError(usage(), "USAGE", 2, "setup");
+    throw error;
   }
-
-  if (noSkill && forceSkill) throw new CliError(usage(), "USAGE", 2, "setup");
-  if ((agents === undefined) === yes) {
-    throw new CliError(
-      "Non-interactive setup requires both --agents and --yes; interactive setup accepts neither.",
-      "USAGE",
-      2,
-      "setup",
-    );
-  }
-  return { ...(agents === undefined ? {} : { agents }), yes, forceSkill, noSkill, noGuidance };
 }
 
 async function parseDocumentForCommand(source: string, command: string) {
@@ -434,7 +378,14 @@ export async function runCli(args: string[]): Promise<unknown> {
   }
 
   if (command === "setup") {
-    const options = parseSetupArgs(commandArgs);
+    const options = parseSetupCommandArgs(commandArgs);
+    if (options.projectRoot !== undefined) {
+      await assertSetupProjectRoot(options.projectRoot).catch((error: unknown) => {
+        throw error instanceof SetupUsageError
+          ? new CliError(error.message, "USAGE", 2, command, undefined, { cause: error })
+          : error;
+      });
+    }
     try {
       const detections = await detectInstalledAgents({ agents: agentsToProbe(options.agents) });
       let agents: AgentId[];
@@ -472,6 +423,9 @@ export async function runCli(args: string[]): Promise<unknown> {
         forceSkill: options.forceSkill,
         skipSkill: options.noSkill,
         skipGuidance: options.noGuidance,
+        ...(options.scope === "user"
+          ? {}
+          : { scope: options.scope, projectRoot: options.projectRoot }),
       });
     } catch (error) {
       if (error instanceof CliError) {

@@ -1,0 +1,136 @@
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import type { AgentMcpScope } from "./agent-targets.js";
+import { parseAgentsArgument, type AgentSelectionRequest } from "./setup-wizard.js";
+
+export type SetupScope = AgentMcpScope;
+
+export interface SetupArgs {
+  agents?: AgentSelectionRequest;
+  yes: boolean;
+  forceSkill: boolean;
+  noSkill: boolean;
+  noGuidance: boolean;
+  scope: SetupScope;
+  /** Absolute project root; present only for the local and project scopes. */
+  projectRoot?: string;
+}
+
+/** A setup usage error; without a detail the caller reports the command usage. */
+export class SetupUsageError extends Error {
+  constructor(readonly detail?: string) {
+    super(detail ?? "Invalid setup arguments.");
+    this.name = "SetupUsageError";
+  }
+}
+
+function isSetupScope(value: string | undefined): value is SetupScope {
+  return value === "user" || value === "local" || value === "project";
+}
+
+function optionValue(args: string[], index: number): string | undefined {
+  const value = args[index + 1];
+  return value && !value.startsWith("--") ? value : undefined;
+}
+
+export function parseSetupArgs(args: string[], cwd: string): SetupArgs {
+  let agents: AgentSelectionRequest | undefined;
+  let yes = false;
+  let forceSkill = false;
+  let noSkill = false;
+  let noGuidance = false;
+  let scope: SetupScope | undefined;
+  let projectRoot: string | undefined;
+
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index]!;
+    if (argument === "--agents") {
+      const value = optionValue(args, index);
+      if (agents !== undefined || value === undefined) throw new SetupUsageError();
+      try {
+        agents = parseAgentsArgument(value);
+      } catch (error) {
+        throw new SetupUsageError(error instanceof Error ? error.message : String(error));
+      }
+      index += 1;
+      continue;
+    }
+    if (argument === "--scope") {
+      const value = optionValue(args, index);
+      if (scope !== undefined || !isSetupScope(value)) throw new SetupUsageError();
+      scope = value;
+      index += 1;
+      continue;
+    }
+    if (argument === "--project-root") {
+      const value = optionValue(args, index);
+      if (projectRoot !== undefined || value === undefined) throw new SetupUsageError();
+      projectRoot = value;
+      index += 1;
+      continue;
+    }
+    if (argument === "--yes") {
+      if (yes) throw new SetupUsageError();
+      yes = true;
+      continue;
+    }
+    if (argument === "--force-skill") {
+      if (forceSkill) throw new SetupUsageError();
+      forceSkill = true;
+      continue;
+    }
+    if (argument === "--no-skill") {
+      if (noSkill) throw new SetupUsageError();
+      noSkill = true;
+      continue;
+    }
+    if (argument === "--no-guidance") {
+      if (noGuidance) throw new SetupUsageError();
+      noGuidance = true;
+      continue;
+    }
+    throw new SetupUsageError();
+  }
+
+  if (noSkill && forceSkill) throw new SetupUsageError();
+  const effectiveScope = scope ?? "user";
+  if (
+    effectiveScope !== "user" &&
+    (!Array.isArray(agents) || agents.length !== 1 || agents[0] !== "claude")
+  ) {
+    throw new SetupUsageError(
+      `The ${effectiveScope} scope is supported only for Claude Code in non-interactive setup; use --agents claude --yes.`,
+    );
+  }
+  if ((agents === undefined) === yes) {
+    throw new SetupUsageError(
+      "Non-interactive setup requires both --agents and --yes; interactive setup accepts neither.",
+    );
+  }
+  const base = {
+    ...(agents === undefined ? {} : { agents }),
+    yes,
+    forceSkill,
+    noSkill,
+    noGuidance,
+    scope: effectiveScope,
+  };
+  if (effectiveScope === "user") {
+    if (projectRoot !== undefined) throw new SetupUsageError();
+    return base;
+  }
+  if (!noGuidance) {
+    throw new SetupUsageError(
+      `The ${effectiveScope} scope has no project destination for the managed guidance; pass --no-guidance.`,
+    );
+  }
+  return { ...base, projectRoot: path.resolve(cwd, projectRoot ?? cwd) };
+}
+
+/** Matches install-skill: the project root must be an existing directory. */
+export async function assertSetupProjectRoot(projectRoot: string): Promise<void> {
+  const info = await stat(projectRoot).catch(() => undefined);
+  if (!info?.isDirectory()) {
+    throw new SetupUsageError(`Project root does not exist or is not a directory: ${projectRoot}`);
+  }
+}
