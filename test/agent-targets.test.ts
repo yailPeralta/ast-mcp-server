@@ -467,3 +467,156 @@ describe("agent target registry", () => {
     expect(ids.map((id) => getAgentTarget(id).id)).toEqual(ids);
   });
 });
+
+describe("MCP command descriptors", () => {
+  const context = { nodeExecutable: "/node", serverEntryPath: "/package/dist/index.js" };
+  const commandsFor = (id: AgentTargetId) => {
+    const commands = getAgentTarget(id).mcp.commands;
+    if (!commands) throw new Error(`No MCP command builders for ${id}`);
+    return commands;
+  };
+
+  it("builds Claude commands with the user scope", () => {
+    const claude = commandsFor("claude");
+    expect(claude.inspectCommands(context)).toEqual([{ args: ["mcp", "get", "ast"] }]);
+    expect(claude.registerCommand(context)).toEqual({
+      args: [
+        "mcp",
+        "add",
+        "--scope",
+        "user",
+        "--env",
+        "AST_MCP_APPLY_GUARD=allow",
+        "--transport",
+        "stdio",
+        "ast",
+        "--",
+        "/node",
+        "/package/dist/index.js",
+      ],
+    });
+    expect(claude.registerLegacyCommand(context)).toEqual({
+      args: [
+        "mcp",
+        "add",
+        "--scope",
+        "user",
+        "--transport",
+        "stdio",
+        "ast",
+        "--",
+        "/node",
+        "/package/dist/index.js",
+      ],
+    });
+    expect(claude.unregisterCommand()).toEqual({
+      args: ["mcp", "remove", "ast", "--scope", "user"],
+    });
+  });
+
+  it("builds Hermes commands with a newline on registration stdin", () => {
+    const hermes = commandsFor("hermes");
+    expect(hermes.inspectCommands(context)).toEqual([
+      { args: ["mcp", "list"] },
+      { args: ["config", "get", "mcp_servers.ast", "--json"] },
+      { args: ["mcp", "test", "ast"] },
+    ]);
+    expect(hermes.registerCommand(context)).toEqual({
+      args: [
+        "mcp",
+        "add",
+        "ast",
+        "--command",
+        "/node",
+        "--env",
+        "AST_MCP_APPLY_GUARD=allow",
+        "--args",
+        "/package/dist/index.js",
+      ],
+      stdin: "\n",
+    });
+    expect(hermes.registerLegacyCommand(context)).toEqual({
+      args: ["mcp", "add", "ast", "--command", "/node", "--args", "/package/dist/index.js"],
+      stdin: "\n",
+    });
+    expect(hermes.unregisterCommand()).toEqual({ args: ["mcp", "remove", "ast"] });
+  });
+
+  it.each(["codex", "copilot"] as const)("builds %s separator-based commands", (id) => {
+    const commands = commandsFor(id);
+    expect(commands.inspectCommands(context)).toEqual([{ args: ["mcp", "get", "ast", "--json"] }]);
+    expect(commands.registerCommand(context)).toEqual({
+      args: [
+        "mcp",
+        "add",
+        "ast",
+        "--env",
+        "AST_MCP_APPLY_GUARD=allow",
+        "--",
+        "/node",
+        "/package/dist/index.js",
+      ],
+    });
+    expect(commands.registerLegacyCommand(context)).toEqual({
+      args: ["mcp", "add", "ast", "--", "/node", "/package/dist/index.js"],
+    });
+    expect(commands.unregisterCommand()).toEqual({ args: ["mcp", "remove", "ast"] });
+  });
+
+  it("builds Gemini commands with the user scope", () => {
+    const gemini = commandsFor("gemini");
+    expect(gemini.inspectCommands(context)).toEqual([{ args: ["mcp", "list"] }]);
+    expect(gemini.registerCommand(context)).toEqual({
+      args: [
+        "mcp",
+        "add",
+        "ast",
+        "--env",
+        "AST_MCP_APPLY_GUARD=allow",
+        "/node",
+        "/package/dist/index.js",
+        "--scope",
+        "user",
+      ],
+    });
+    expect(gemini.registerLegacyCommand(context)).toEqual({
+      args: ["mcp", "add", "ast", "/node", "/package/dist/index.js", "--scope", "user"],
+    });
+    expect(gemini.unregisterCommand()).toEqual({
+      args: ["mcp", "remove", "ast", "--scope", "user"],
+    });
+  });
+
+  it("leaves OpenCode without CLI command builders", () => {
+    expect(getAgentTarget("opencode").mcp.commands).toBeUndefined();
+  });
+
+  it.each(["claude", "hermes", "codex", "copilot", "gemini"] as const)(
+    "executes exactly the described %s commands",
+    async (id) => {
+      const calls: { args: string[]; input?: string }[] = [];
+      const runtime: AgentTargetRuntime = {
+        async run(args, input) {
+          calls.push(input === undefined ? { args: [...args] } : { args: [...args], input });
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      };
+      const { mcp } = getAgentTarget(id);
+      const commands = commandsFor(id);
+      await mcp.register(runtime, context);
+      await mcp.registerLegacy(runtime, context);
+      await mcp.unregister(runtime);
+      expect(calls).toEqual(
+        [
+          commands.registerCommand(context),
+          commands.registerLegacyCommand(context),
+          commands.unregisterCommand(),
+        ].map((command) =>
+          command.stdin === undefined
+            ? { args: command.args }
+            : { args: command.args, input: command.stdin },
+        ),
+      );
+    },
+  );
+});
