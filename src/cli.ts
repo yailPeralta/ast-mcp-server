@@ -77,7 +77,7 @@ function usage(): string {
     "  ast-tool cache clear --yes",
     "  ast-tool doctor [--project <config-or-dir>]",
     "  ast-tool install-skill [claude|hermes|all] [--scope user|project] [--project-root <path>] [--force]",
-    "  ast-tool setup [--agents claude,hermes|all --yes] [--force-skill]",
+    "  ast-tool setup [--agents claude,hermes|all --yes] [--force-skill] [--no-skill] [--no-guidance]",
     "  ast-tool upgrade [--check]",
   ].join("\n");
 }
@@ -226,12 +226,16 @@ interface SetupArgs {
   agents?: AgentSelectionRequest;
   yes: boolean;
   forceSkill: boolean;
+  noSkill: boolean;
+  noGuidance: boolean;
 }
 
 function parseSetupArgs(args: string[]): SetupArgs {
   let agents: AgentSelectionRequest | undefined;
   let yes = false;
   let forceSkill = false;
+  let noSkill = false;
+  let noGuidance = false;
 
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]!;
@@ -265,9 +269,20 @@ function parseSetupArgs(args: string[]): SetupArgs {
       forceSkill = true;
       continue;
     }
+    if (argument === "--no-skill") {
+      if (noSkill) throw new CliError(usage(), "USAGE", 2, "setup");
+      noSkill = true;
+      continue;
+    }
+    if (argument === "--no-guidance") {
+      if (noGuidance) throw new CliError(usage(), "USAGE", 2, "setup");
+      noGuidance = true;
+      continue;
+    }
     throw new CliError(usage(), "USAGE", 2, "setup");
   }
 
+  if (noSkill && forceSkill) throw new CliError(usage(), "USAGE", 2, "setup");
   if ((agents === undefined) === yes) {
     throw new CliError(
       "Non-interactive setup requires both --agents and --yes; interactive setup accepts neither.",
@@ -276,7 +291,7 @@ function parseSetupArgs(args: string[]): SetupArgs {
       "setup",
     );
   }
-  return { ...(agents === undefined ? {} : { agents }), yes, forceSkill };
+  return { ...(agents === undefined ? {} : { agents }), yes, forceSkill, noSkill, noGuidance };
 }
 
 async function parseDocumentForCommand(source: string, command: string) {
@@ -455,6 +470,8 @@ export async function runCli(args: string[]): Promise<unknown> {
         releaseManifestPath: assets.releasesPath,
         serverEntryPath: await resolveServerEntryPath(executablePath),
         forceSkill: options.forceSkill,
+        skipSkill: options.noSkill,
+        skipGuidance: options.noGuidance,
       });
     } catch (error) {
       if (error instanceof CliError) {

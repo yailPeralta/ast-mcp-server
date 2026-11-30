@@ -82,6 +82,10 @@ export interface RunAgentSetupOptions {
   environment?: NodeJS.ProcessEnv;
   nodeExecutable?: string;
   forceSkill?: boolean;
+  /** Leaves the bundled skill out: setup does not plan, inspect, write or report it. */
+  skipSkill?: boolean;
+  /** Leaves the managed guidance out: setup does not read, write or report it. */
+  skipGuidance?: boolean;
   commandTimeoutMs?: number;
 }
 
@@ -90,8 +94,10 @@ export interface AgentSetupItem {
   executable: string;
   version?: string;
   mcp: "configured" | "unchanged";
-  skill: SkillInstallation["status"];
-  guidance: GuidanceStatus;
+  /** Absent when setup ran without the bundled skill. */
+  skill?: SkillInstallation["status"];
+  /** Absent when setup ran without the managed guidance. */
+  guidance?: GuidanceStatus;
 }
 
 export interface AgentSetupResult {
@@ -698,7 +704,7 @@ async function runAgentSetupFrom(
     }
   }
   await assertRegularFile(options.serverEntryPath, "MCP server entrypoint");
-  await assertRegularFile(options.sourceSkillPath, "Bundled skill");
+  if (!options.skipSkill) await assertRegularFile(options.sourceSkillPath, "Bundled skill");
 
   let openCodePlan: OpenCodeConfigPlan | undefined;
   if (requested.includes("opencode")) {
@@ -792,17 +798,19 @@ async function runAgentSetupFrom(
     );
   }
 
-  let skillPlan: SkillInstallationPlan;
+  // A skipped asset gets an empty plan, so nothing below inspects, writes or reports it.
+  let skillPlan: SkillInstallationPlan = { installations: [], files: [] };
   try {
-    skillPlan = await planBundledSkillInstallation({
-      target: requested,
-      scope: "user",
-      force: options.forceSkill ?? false,
-      sourceSkillPath: options.sourceSkillPath,
-      releaseManifestPath: options.releaseManifestPath,
-      environment,
-      homeDirectory: environment.HOME ?? os.homedir(),
-    });
+    if (!options.skipSkill)
+      skillPlan = await planBundledSkillInstallation({
+        target: requested,
+        scope: "user",
+        force: options.forceSkill ?? false,
+        sourceSkillPath: options.sourceSkillPath,
+        releaseManifestPath: options.releaseManifestPath,
+        environment,
+        homeDirectory: environment.HOME ?? os.homedir(),
+      });
   } catch (error) {
     if (error instanceof SkillConflictError) {
       throw new AgentSetupError(
@@ -818,14 +826,15 @@ async function runAgentSetupFrom(
     );
   }
 
-  let guidancePlan: ManagedGuidancePlan;
+  let guidancePlan: ManagedGuidancePlan = { installations: [], files: [] };
   try {
-    guidancePlan = await planManagedGuidance({
-      agents: requested,
-      sourceGuidancePath: options.sourceGuidancePath,
-      environment,
-      homeDirectory: environment.HOME ?? os.homedir(),
-    });
+    if (!options.skipGuidance)
+      guidancePlan = await planManagedGuidance({
+        agents: requested,
+        sourceGuidancePath: options.sourceGuidancePath,
+        environment,
+        homeDirectory: environment.HOME ?? os.homedir(),
+      });
   } catch (error) {
     throw new AgentSetupError(
       error instanceof Error ? error.message : "Managed guidance preflight failed.",
@@ -902,13 +911,17 @@ async function runAgentSetupFrom(
         });
       }
       await verifyManagedAssetPlans(skillPlan, guidancePlan, applyContext);
+      // "skill_only" means the guidance travels inside the skill, so a skipped skill leaves none.
+      const plannedGuidance = options.skipGuidance ? undefined : guidanceStatuses.get(agent)!;
+      const guidance =
+        options.skipSkill && plannedGuidance === "skill_only" ? undefined : plannedGuidance;
       completed.push({
         agent,
         executable: detection.executable!,
         version: detection.version,
         mcp: inspection.status === "current" ? "unchanged" : "configured",
-        skill: skillStatuses.get(agent)!,
-        guidance: guidanceStatuses.get(agent)!,
+        ...(options.skipSkill ? {} : { skill: skillStatuses.get(agent)! }),
+        ...(guidance === undefined ? {} : { guidance }),
       });
     } catch (error) {
       if (error instanceof AgentSetupError) {

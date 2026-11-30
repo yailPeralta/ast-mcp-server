@@ -231,6 +231,13 @@ The wizard supports exactly six CLI clients in this order: Claude Code, Hermes, 
 
 Existing matching registrations, skill files, and managed blocks are unchanged. Conflicting MCP registrations or malformed/unknown managed guidance fail before any write; resolve them explicitly instead of letting a setup script guess. Skill upgrades are automatic only when the installed bytes match an exact SHA-256 admitted from a published npm tarball. Unknown or customized skill bytes fail closed unless `--force-skill` is explicit. That flag applies only to the skill and cannot override guidance conflicts, unsafe routes, or filesystem races.
 
+A consumer that composes its own instructions file or manages its own skills can leave either asset out:
+
+- `--no-skill` skips the bundled skill. Setup does not inspect, write, or report it, so an existing customized skill is left as it is and does not fail setup. It cannot be combined with `--force-skill`.
+- `--no-guidance` skips the managed guidance block. Setup does not read, write, or report the instruction file, so malformed or unknown managed markers in it do not fail setup.
+
+With both options, setup only inspects and registers or repairs the MCP entry. A skipped asset has no `skill` or `guidance` field in the per-agent result and no entry in `physical_writes`. Hermes and Copilot receive their guidance only through the skill, so `--no-skill` leaves them without a `guidance` field as well.
+
 Guidance uses each client's verified global instruction contract rather than one universal filename:
 
 | Client   | Managed guidance destination                                                                                          |

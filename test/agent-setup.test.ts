@@ -256,6 +256,31 @@ describe("agent setup", () => {
     expect(byId.opencode.compatibility).toMatchObject({ status: "unavailable" });
   });
 
+  it("reports no skill-borne guidance for an agent whose skill is skipped", async () => {
+    const root = await makeTemporaryDirectory();
+    const fake = await createFakeAgents(root);
+    const detections = await detectInstalledAgents({ environment: fake.environment });
+    const serverEntryPath = path.join(root, "package", "dist", "index.js");
+    await mkdir(path.dirname(serverEntryPath), { recursive: true });
+    await writeFile(serverEntryPath, "", "utf8");
+
+    const result = await runAgentSetup({
+      agents: ["claude", "hermes"] as const,
+      detections,
+      environment: fake.environment,
+      ...bundledAssets,
+      serverEntryPath,
+      nodeExecutable: process.execPath,
+      skipSkill: true,
+    });
+
+    // Hermes receives its guidance only through the skill, so without the skill it has none.
+    expect(result.agents.map((item) => [item.agent, item.skill, item.guidance])).toEqual([
+      ["claude", undefined, "installed"],
+      ["hermes", undefined, undefined],
+    ]);
+  });
+
   it("configures MCP and skills for both agents and is idempotent", async () => {
     const root = await makeTemporaryDirectory();
     const fake = await createFakeAgents(root);
