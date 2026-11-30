@@ -21,6 +21,8 @@ The checked-evidence freezer requires GNU coreutils 9.7 `mv` with `--update=none
 
 Because those primitives exist only on Linux, the server does not list `ast_apply_operation` in `tools/list` on any other platform (macOS and Windows included), even with `AST_MCP_APPLY_GUARD=allow`. A client can therefore tell from `tools/list`, without calling the tool, that apply is unavailable on the current host. The read tools and the prepare tools stay listed; prepared plans can still be reviewed with `ast_get_operation_preview`. On Linux, a host that lacks a primitive still lists apply, and apply fails closed with `MUTATION_BLOCKED` before writing anything.
 
+This is one of the two documented, non-breaking variations of the tool list; see [Stability contracts](contracts.md#mcp-tool-names).
+
 ## Local stdio trust boundary
 
 `ast-mcp-server` is a local stdio process. It inherits the invoking user's filesystem authority, and an MCP client may request any `project_root` or `tsconfig.json` that user can access.

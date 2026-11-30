@@ -154,6 +154,27 @@ BREAKING CHANGE: replace --old-option with --new-option.
 
 Never add `Co-Authored-By` or AI-attribution trailers.
 
+## Changelog and breaking changes
+
+Record user-visible changes under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), ending each
+entry with the issue number, such as `(#520)`. The documented contracts and the release policy
+are in [Stability contracts](docs/contracts.md).
+
+A `### Breaking` section is required when a change removes or renames any of these:
+
+- a documented JSON field;
+- a documented error code;
+- the meaning of an exit code;
+- a command or an option;
+- an MCP tool name.
+
+A breaking change ships only in a minor release (`0.y`). A patch release must not contain a
+`### Breaking` section. Each breaking entry states what changed and what consumers must do. Use
+the `type:breaking-change` label and the `!` commit marker with a `BREAKING CHANGE:` footer.
+
+Additions, such as new fields, error codes, commands, tools, or optional arguments, are not
+breaking. List them under `### Added` or `### Changed`.
+
 ## Pull requests
 
 ### Keep reviews focused

@@ -195,6 +195,7 @@ agent, package, or skill state. It prints bounded JSON; exit `0` is healthy, `1`
 failed. A healthy compiler remains usable when only the derived SQLite index is degraded.
 Standalone diagnosis marks registered-session-only index and queue evidence as `not_run` rather
 than fabricating healthy state.
+See [Stability contracts](docs/contracts.md#ast-tool-doctor) for the result fields and check codes.
 
 ### Upgrade an installed package
 
@@ -286,6 +287,8 @@ Guidance uses each client's verified global instruction contract rather than one
 The managed range is delimited by `ast-tool:structural-code-editing guidance v1` begin/end markers. Setup updates only that range, preserves the file's UTF-8 BOM, newline style, mode, and all content outside the range, and rejects duplicate, partial, reordered, unknown, symlinked, or non-regular destinations. Writes pin the parent chain, preimage, held temporary inode, and destination. New files use descriptor-bound no-clobber publication; replacements use an atomic same-directory exchange, validate both exchanged identities plus the pinned preimage bytes and mode, and roll the exact pair back when an in-call substitution or same-inode edit is detected. Every completed postimage is reauthenticated before later asset or MCP mutation. Cross-client setup is convergent rather than globally transactional.
 
 Successful setup output uses schema `version: 2`. Each agent reports `mcp`, `skill`, and `guidance`; physical writes include an `asset` of `skill`, `guidance`, or `mcp_config`. A complete replay returns every applicable item as `unchanged`/`skill_only` and an empty `physical_writes` array. A failed managed publication separates `completed_writes`, `possibly_committed`, `rolled_back`, `rollback_failed`, and `pending`; an uncertain commit or failed rollback is never reported as untouched and requires inspection plus a fresh replan.
+
+The JSON shapes, error codes, and exit codes of `setup`, `uninstall`, `doctor`, and `guidance`, and their stability across releases, are listed in [Stability contracts](docs/contracts.md).
 
 For automation, make the target set and confirmation explicit:
 
@@ -502,6 +505,8 @@ profile/workspace state and fails
 | `ast_apply_operation`       | Apply one reviewed, hash-bound plan                                  | Yes           |
 
 Read results use project-relative paths, deterministic ordering, structured MCP output, and pagination where result sets can grow with the project.
+
+Tool names are a stable contract; renaming or removing one is announced under `### Breaking` in the changelog. `ast_apply_operation` is not listed unless `AST_MCP_APPLY_GUARD=allow`, and never on platforms other than Linux. See [Stability contracts](docs/contracts.md#mcp-tool-names).
 
 ### Diagnostic aggregates
 
