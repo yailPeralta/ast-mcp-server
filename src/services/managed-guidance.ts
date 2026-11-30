@@ -12,6 +12,7 @@ import {
   type ManagedFileApplyContext,
   type ManagedFileApplyHooks,
   type ManagedFilePlan,
+  type ManagedFileRemovalPlan,
   type ManagedFileStatus,
 } from "./managed-file.js";
 
@@ -205,32 +206,38 @@ function canonicalBlock(guidance: string, newline: "\r\n" | "\n"): string {
   return [BEGIN_MARKER, guidance, END_MARKER].join(newline);
 }
 
+/** Where the managed block is: absent, malformed, or its exact range. */
+function managedRange(text: string): "absent" | "malformed" | { begin: number; afterEnd: number } {
+  const namespaceCount = text.split(MARKER_NAMESPACE).length - 1;
+  if (namespaceCount === 0) return "absent";
+  const begins = text.split(BEGIN_MARKER).length - 1;
+  const ends = text.split(END_MARKER).length - 1;
+  const begin = text.indexOf(BEGIN_MARKER);
+  const end = text.indexOf(END_MARKER);
+  if (namespaceCount !== 2 || begins !== 1 || ends !== 1 || begin < 0 || end < begin) {
+    return "malformed";
+  }
+  return { begin, afterEnd: end + END_MARKER.length };
+}
+
 function postimageFor(content: Buffer, guidance: string, destination: string): Buffer {
   const { bom, text } = decodeUtf8(content, destination);
   const newline = newlineFor(text);
   const block = canonicalBlock(guidance, newline);
-  const namespaceCount = text.split(MARKER_NAMESPACE).length - 1;
-  const begins = text.split(BEGIN_MARKER).length - 1;
-  const ends = text.split(END_MARKER).length - 1;
-  if (namespaceCount === 0) {
+  const range = managedRange(text);
+  if (range === "absent") {
     const separator =
       text.length === 0 ? "" : text.endsWith(newline) ? newline : `${newline}${newline}`;
     return Buffer.concat([bom, Buffer.from(`${text}${separator}${block}${newline}`, "utf8")]);
   }
-  if (namespaceCount !== 2 || begins !== 1 || ends !== 1) {
+  if (range === "malformed") {
     throw new Error(
       `Guidance destination contains malformed or unsupported managed markers: ${destination}`,
     );
   }
-  const begin = text.indexOf(BEGIN_MARKER);
-  const end = text.indexOf(END_MARKER);
-  if (begin < 0 || end < begin) {
-    throw new Error(`Guidance destination contains malformed managed markers: ${destination}`);
-  }
-  const afterEnd = end + END_MARKER.length;
   return Buffer.concat([
     bom,
-    Buffer.from(`${text.slice(0, begin)}${block}${text.slice(afterEnd)}`, "utf8"),
+    Buffer.from(`${text.slice(0, range.begin)}${block}${text.slice(range.afterEnd)}`, "utf8"),
   ]);
 }
 
@@ -291,6 +298,108 @@ export async function planManagedGuidance(
   }
 
   return { installations, files: [...filesByPath.values()] };
+}
+
+export type GuidanceRemovalStatus = "removed" | "absent" | "preserved" | "skill_only";
+
+export interface ManagedGuidanceRemoval {
+  agent: GuidanceAgent;
+  status: GuidanceRemovalStatus;
+  path?: string;
+  /** Why a preserved block was left in place. */
+  reason?: string;
+}
+
+/** A file that keeps other content is updated; a file left with only whitespace is deleted. */
+export type ManagedGuidanceRemovalFile =
+  { action: "update"; plan: ManagedFilePlan } | { action: "remove"; plan: ManagedFileRemovalPlan };
+
+export interface ManagedGuidanceRemovalPlan {
+  removals: ManagedGuidanceRemoval[];
+  files: ManagedGuidanceRemovalFile[];
+}
+
+const EDITED_BLOCK_REASON = "The managed guidance block was edited after setup wrote it.";
+const MALFORMED_BLOCK_REASON = "The managed guidance markers are malformed or unsupported.";
+
+/**
+ * Plans removing the managed block from the destinations setup uses. The block is removed only
+ * when it is exactly the canonical block setup writes now; all other content is kept.
+ */
+export async function planManagedGuidanceRemoval(
+  options: PlanManagedGuidanceOptions,
+): Promise<ManagedGuidanceRemovalPlan> {
+  const { text: guidance } = await readManagedGuidanceText(options.sourceGuidancePath);
+  const outcomes = new Map<
+    string,
+    { status: GuidanceRemovalStatus; reason?: string; file?: ManagedGuidanceRemovalFile }
+  >();
+  const removals: ManagedGuidanceRemoval[] = [];
+  for (const destination of await resolveDestinations(options)) {
+    if (!("path" in destination)) {
+      removals.push({ agent: destination.agent, status: "skill_only" });
+      continue;
+    }
+    let outcome = outcomes.get(destination.path);
+    if (outcome === undefined) {
+      outcome = await planGuidanceFileRemoval(destination.path, guidance);
+      outcomes.set(destination.path, outcome);
+    }
+    removals.push({
+      agent: destination.agent,
+      path: destination.path,
+      status: outcome.status,
+      ...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
+    });
+  }
+  return {
+    removals,
+    files: [...outcomes.values()].flatMap((outcome) =>
+      outcome.file === undefined ? [] : [outcome.file],
+    ),
+  };
+}
+
+async function planGuidanceFileRemoval(
+  destination: string,
+  guidance: string,
+): Promise<{ status: GuidanceRemovalStatus; reason?: string; file?: ManagedGuidanceRemovalFile }> {
+  const { snapshot, content } = await captureManagedFilePreimage(destination);
+  if (!snapshot.exists) return { status: "absent" };
+  const { bom, text } = decodeUtf8(content!, destination);
+  const range = managedRange(text);
+  if (range === "absent") return { status: "absent" };
+  if (range === "malformed") return { status: "preserved", reason: MALFORMED_BLOCK_REASON };
+  const newline = newlineFor(text);
+  if (text.slice(range.begin, range.afterEnd) !== canonicalBlock(guidance, newline)) {
+    return { status: "preserved", reason: EDITED_BLOCK_REASON };
+  }
+  // Setup appends a separating newline, the block, and one newline; both newlines go with it.
+  const after = text.startsWith(newline, range.afterEnd)
+    ? range.afterEnd + newline.length
+    : range.afterEnd;
+  const before = text.slice(0, range.begin);
+  const prefix = before.endsWith(`${newline}${newline}`)
+    ? before.slice(0, -newline.length)
+    : before;
+  const remainder = `${prefix}${text.slice(after)}`;
+  if (remainder.trim().length === 0) {
+    return { status: "removed", file: { action: "remove", plan: { path: destination, snapshot } } };
+  }
+  const postimage = Buffer.concat([bom, Buffer.from(remainder, "utf8")]);
+  return {
+    status: "removed",
+    file: {
+      action: "update",
+      plan: {
+        path: destination,
+        snapshot,
+        postimage,
+        postimageSha256: hashBytes(postimage),
+        status: "updated",
+      },
+    },
+  };
 }
 
 export async function applyManagedGuidancePlan(

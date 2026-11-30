@@ -14,6 +14,8 @@ import {
   applyManagedBundle,
   ManagedBundleConflictError,
   planManagedBundle,
+  planManagedBundleRemoval,
+  type ManagedBundleRemovalPlan,
 } from "./managed-bundle.js";
 
 const SKILL_NAME = "structural-code-editing";
@@ -286,6 +288,54 @@ export async function planBundledSkillInstallation(
     })),
     files: [...filesByPath.values()],
   };
+}
+
+export interface SkillRemoval {
+  target: SkillTarget;
+  scope: SkillScope;
+  status: ManagedBundleRemovalPlan["status"];
+  /** The skill directory. */
+  path: string;
+}
+
+export interface SkillRemovalPlan {
+  removals: SkillRemoval[];
+  /** One plan per skill directory; agents that share a directory share its plan. */
+  bundles: ManagedBundleRemovalPlan[];
+}
+
+/**
+ * Plans removing the skill from the destinations installation uses. A directory is removed only
+ * when its bytes are exactly a release this package shipped, per the release manifest.
+ */
+export async function planBundledSkillRemoval(
+  options: Omit<InstallBundledSkillOptions, "force">,
+): Promise<SkillRemovalPlan> {
+  const sourceRoot = path.dirname(path.resolve(options.sourceSkillPath));
+  const manifest = await readReleaseManifest(
+    path.resolve(options.releaseManifestPath ?? path.join(sourceRoot, "releases.json")),
+  );
+  const bundles = new Map<string, ManagedBundleRemovalPlan>();
+  const removals: SkillRemoval[] = [];
+  for (const item of await destinations(options)) {
+    const destinationRoot = path.dirname(item.path);
+    let bundle = bundles.get(destinationRoot);
+    if (bundle === undefined) {
+      bundle = await planManagedBundleRemoval({
+        destinationRoot,
+        current: manifest.current,
+        predecessors: manifest.predecessors,
+      });
+      bundles.set(destinationRoot, bundle);
+    }
+    removals.push({
+      target: item.target,
+      scope: item.scope,
+      status: bundle.status,
+      path: destinationRoot,
+    });
+  }
+  return { removals, bundles: [...bundles.values()] };
 }
 
 export async function applySkillInstallationPlan(

@@ -224,6 +224,108 @@ export async function applyOpenCodeConfigPlan(plan: OpenCodeConfigPlan): Promise
   }
 }
 
+export interface OpenCodeConfigRemovalPlan {
+  filePath: string;
+  beforeHash: string;
+  beforeExists: boolean;
+  mode: number;
+  /** The configuration after removal; unused when the file is removed or left alone. */
+  content: string;
+  /** removed deletes a file left with an empty object; updated keeps the rest of it. */
+  status: "removed" | "updated" | "absent" | "preserved";
+  reason?: string;
+}
+
+/**
+ * Plans removing mcp.ast only when it is the entry setup writes for this package. The edit
+ * reverses setup's: it drops mcp.ast, then an mcp object left empty, and deletes a file that is
+ * left as an empty object.
+ */
+export async function planOpenCodeConfigRemoval(options: {
+  filePath: string;
+  nodeExecutable: string;
+  serverEntryPath: string;
+}): Promise<OpenCodeConfigRemovalPlan> {
+  let before: string;
+  let mode: number;
+  try {
+    before = await readFile(options.filePath, "utf8");
+    mode = (await stat(options.filePath)).mode & 0o777;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return {
+      filePath: options.filePath,
+      beforeHash: hash(""),
+      beforeExists: false,
+      mode: 0o600,
+      content: "",
+      status: "absent",
+    };
+  }
+  const base = { filePath: options.filePath, beforeHash: hash(before), beforeExists: true, mode };
+  const parseErrors: ParseError[] = [];
+  const parsed: any = parse(before, parseErrors);
+  if (parseErrors.length > 0 || !parsed || typeof parsed !== "object") {
+    return {
+      ...base,
+      content: before,
+      status: "preserved",
+      reason: "The OpenCode configuration is not a parseable JSON/JSONC object.",
+    };
+  }
+  const registration = classifyOpenCodeAstRegistration(
+    parsed.mcp?.ast,
+    options.nodeExecutable,
+    options.serverEntryPath,
+  );
+  if (registration === "missing") return { ...base, content: before, status: "absent" };
+  if (registration === "conflict") {
+    return {
+      ...base,
+      content: before,
+      status: "preserved",
+      reason: "The existing 'ast' entry does not match this package.",
+    };
+  }
+  const formattingOptions = { insertSpaces: true, tabSize: 2, eol: "\n" } as const;
+  let content = applyEdits(
+    before,
+    modify(before, ["mcp", "ast"], undefined, { formattingOptions }),
+  );
+  const mcp = (parse(content) as any)?.mcp;
+  if (
+    mcp !== null &&
+    typeof mcp === "object" &&
+    !Array.isArray(mcp) &&
+    Object.keys(mcp).length === 0
+  ) {
+    content = applyEdits(content, modify(content, ["mcp"], undefined, { formattingOptions }));
+  }
+  return { ...base, content, status: content.replace(/\s+/g, "") === "{}" ? "removed" : "updated" };
+}
+
+/** Applies a removal plan only while the file still has the bytes the plan was computed from. */
+export async function applyOpenCodeConfigRemovalPlan(
+  plan: OpenCodeConfigRemovalPlan,
+): Promise<void> {
+  if (plan.status !== "removed" && plan.status !== "updated") return;
+  if (plan.status === "updated") {
+    return applyOpenCodeConfigPlan({
+      filePath: plan.filePath,
+      beforeHash: plan.beforeHash,
+      beforeExists: true,
+      beforeContent: "",
+      mode: plan.mode,
+      content: plan.content,
+      status: "installed",
+    });
+  }
+  const current = await readFile(plan.filePath, "utf8");
+  if (hash(current) !== plan.beforeHash)
+    throw new Error("OpenCode configuration changed concurrently; no file was removed.");
+  await rm(plan.filePath);
+}
+
 async function inspectOpenCodeConfigPlanState(
   plan: OpenCodeConfigPlan,
 ): Promise<"preimage" | "postimage" | "conflict"> {

@@ -22,7 +22,12 @@ export interface AgentTargetMcpContext {
 }
 
 export type AgentTargetMcpInspection =
-  | { status: "missing" | "current" | "repairable"; detail?: undefined }
+  | {
+      status: "missing" | "current" | "repairable";
+      detail?: undefined;
+      /** Set when the entry belongs to this higher-precedence scope, not the requested one. */
+      shadowedBy?: AgentMcpScope;
+    }
   | { status: "conflict" | "blocked_untrusted_folder"; detail: string }
   | { status: "error"; operation: string; result: AgentTargetCommandResult };
 
@@ -294,7 +299,7 @@ function classifyClaudeEntry(
     }
     // A shadowing entry is accepted only when it already serves this package.
     return sameEntryPoint && connectedStdio
-      ? { status: "current" }
+      ? { status: "current", shadowedBy: reported }
       : {
           status: "conflict",
           detail: `The existing ${reported}-scoped 'ast' registration shadows the requested ${requested} scope and does not match this package.`,

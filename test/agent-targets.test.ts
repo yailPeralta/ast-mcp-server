@@ -718,9 +718,13 @@ describe("Claude MCP scopes", () => {
     ] as const)(
       "treats a requested %s scope shadowed by a %s entry with the same entry point as current",
       async (requested, reported) => {
-        await expect(inspect(requested, entry(reported))).resolves.toEqual({ status: "current" });
+        await expect(inspect(requested, entry(reported))).resolves.toEqual({
+          status: "current",
+          shadowedBy: reported,
+        });
         await expect(inspect(requested, entry(reported, { guard: null }))).resolves.toEqual({
           status: "current",
+          shadowedBy: reported,
         });
       },
     );
@@ -786,6 +790,7 @@ describe("Claude MCP scopes", () => {
   it("defaults the requested scope to user", async () => {
     await expect(inspectAgentFixture("claude", [entry("local")], base)).resolves.toEqual({
       status: "current",
+      shadowedBy: "local",
     });
     await expect(inspectAgentFixture("claude", [entry("user")], base)).resolves.toEqual({
       status: "current",
