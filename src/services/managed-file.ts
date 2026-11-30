@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { constants as fsConstants, type BigIntStats } from "node:fs";
-import { lstat, mkdir, open, realpath, rm, type FileHandle } from "node:fs/promises";
+import { lstat, mkdir, open, realpath, rm, rmdir, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { runPublicationPrimitive } from "./authenticated-publication.js";
 
@@ -715,6 +715,84 @@ export async function rollbackManagedFilePlan(
     context.authenticatedFiles.delete(key);
   } finally {
     await directory.close();
+  }
+}
+
+/** A managed file to delete; its snapshot authenticates the exact bytes and inode removed. */
+export interface ManagedFileRemovalPlan {
+  path: string;
+  snapshot: ManagedFileSnapshot;
+}
+
+/** Fails when the file is no longer exactly the one its removal plan captured. */
+export async function revalidateManagedFileRemoval(plan: ManagedFileRemovalPlan): Promise<void> {
+  const current = await captureManagedFileSnapshot(plan.path);
+  if (!plan.snapshot.exists || !snapshotsEqual(current, plan.snapshot)) {
+    throw new Error(`Managed file changed after preflight: ${plan.path}`);
+  }
+}
+
+/**
+ * Removes a managed file only while it is still the regular file its snapshot captured, through
+ * the same pinned parent directory and owned-identity check that rollback uses.
+ */
+export async function removeManagedFile(plan: ManagedFileRemovalPlan): Promise<void> {
+  if (!plan.snapshot.exists) {
+    throw new Error(`Cannot remove a managed file whose snapshot is missing: ${plan.path}`);
+  }
+  const directory = await openBoundDirectory(
+    plan.snapshot.directory,
+    false,
+    createManagedFileApplyContext(),
+  );
+  try {
+    const basename = path.basename(plan.path);
+    const current = (await captureManagedFileState(directory, basename)).state;
+    if (!stateMatchesSnapshot(current, plan.snapshot)) {
+      throw new Error(`Managed file changed after preflight: ${plan.path}`);
+    }
+    const identity = { dev: plan.snapshot.dev, ino: plan.snapshot.ino };
+    if ((await removePathIfOwned(directory, basename, identity)) !== "removed") {
+      throw new Error(`Managed file could not be removed safely: ${plan.path}`);
+    }
+  } finally {
+    await directory.close();
+  }
+}
+
+/**
+ * Removes a directory only when it is empty, through its pinned parent. A symbolic link or any
+ * other non-directory is refused; a non-empty directory is left in place.
+ */
+export async function removeManagedDirectoryIfEmpty(
+  directoryPath: string,
+): Promise<"removed" | "not_empty" | "missing"> {
+  const binding = await captureDirectoryBinding(path.dirname(directoryPath));
+  if (binding.missingDirectories.length > 0) return "missing";
+  const parent = await openBoundDirectory(binding, false, createManagedFileApplyContext());
+  try {
+    const child = path.join(directoryDescriptorPath(parent), path.basename(directoryPath));
+    let info;
+    try {
+      info = await lstat(child);
+    } catch (error) {
+      if (errno(error) === "ENOENT") return "missing";
+      throw error;
+    }
+    if (!info.isDirectory() || info.isSymbolicLink()) {
+      throw new Error(`Managed directory is not a directory: ${directoryPath}`);
+    }
+    try {
+      await rmdir(child);
+    } catch (error) {
+      const code = errno(error);
+      if (code === "ENOTEMPTY" || code === "EEXIST") return "not_empty";
+      if (code === "ENOENT") return "missing";
+      throw error;
+    }
+    return "removed";
+  } finally {
+    await parent.close();
   }
 }
 
