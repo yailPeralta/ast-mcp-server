@@ -100,6 +100,22 @@ describe("doctor diagnostic model", () => {
     });
   });
 
+  it.each(["unsupported", "failed"] as const)(
+    "points a %s package to its external manager instead of ast-tool upgrade",
+    (state) => {
+      const evidence = healthy();
+      evidence.package = { state };
+      const check = evaluateDoctor(evidence).checks.find((item) => item.code === "package");
+      expect(check).toMatchObject({
+        status: "degraded",
+        reason_code: `package_${state}`,
+        continuation:
+          "This installation is managed outside ast-tool; upgrade it through whoever manages it.",
+      });
+      expect(JSON.stringify(check)).not.toMatch(/ast-tool upgrade/);
+    },
+  );
+
   it("sanitizes hostile evidence and limits each check to one continuation", () => {
     const evidence = healthy();
     evidence.package.version = "token=private /home/private/project";

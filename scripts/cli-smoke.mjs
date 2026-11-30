@@ -850,6 +850,7 @@ try {
       failed.code !== 1 ||
       failed.stdout !== "" ||
       error.code !== "UPGRADE_PROVENANCE_UNSUPPORTED" ||
+      failed.stderr.includes("ast-tool upgrade") ||
       failed.stderr.includes(repositoryRoot) ||
       failed.stderr.includes(fixtureRoot)
     ) {

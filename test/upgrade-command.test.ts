@@ -7,7 +7,7 @@ import {
 } from "../src/services/upgrade-command.js";
 import { reconcileUpgrade, ReconciliationError } from "../src/services/upgrade-reconcile.js";
 import { UpgradeCleanupError } from "../src/services/upgrade-runtime.js";
-import { UpgradeError } from "../src/services/upgrade.js";
+import { UPGRADE_PROVENANCE_CONTINUATION, UpgradeError } from "../src/services/upgrade.js";
 import type { UpgradeRuntime } from "../src/services/upgrade.js";
 
 const pkg = "/prefix/lib/node_modules/ast-mcp-server";
@@ -120,9 +120,29 @@ describe("upgrade command", () => {
     expect(error).toMatchObject({
       code: "UPGRADE_CLEANUP_FAILED",
       primaryCode: "UPGRADE_INSPECTION_FAILED",
+      continuation: "ast-tool upgrade --check",
     });
     expect(successDispose).toHaveBeenCalledOnce();
     expect(failureDispose).toHaveBeenCalledOnce();
+  });
+
+  it("does not suggest ast-tool upgrade when cleanup fails after a provenance failure", async () => {
+    const unsupported = fixture();
+    unsupported.cliExecutable = "/elsewhere/cli.js";
+    const dispose = vi.fn(async () => {
+      throw new Error("cleanup");
+    });
+    const error = await runUpgradeLease(
+      ["--check"],
+      { runtime: unsupported, dispose },
+      vi.fn(),
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(UpgradeCleanupError);
+    expect(error).toMatchObject({
+      code: "UPGRADE_CLEANUP_FAILED",
+      primaryCode: "UPGRADE_PROVENANCE_UNSUPPORTED",
+      continuation: UPGRADE_PROVENANCE_CONTINUATION,
+    });
   });
 
   it("preserves package and reconciliation partial state on cleanup failure", async () => {

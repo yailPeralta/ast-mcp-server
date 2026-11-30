@@ -1,8 +1,12 @@
 import path from "node:path";
 
 const PACKAGE = "ast-mcp-server";
-const CONTINUATION =
-  "After reinstalling through its owning toolchain, run: ast-tool upgrade --check";
+/**
+ * Continuation for installations whose provenance is not a supported global npm or Volta
+ * install. Rerunning `ast-tool upgrade` would fail the same way, so it is never suggested.
+ */
+export const UPGRADE_PROVENANCE_CONTINUATION =
+  "This installation is managed outside ast-tool; upgrade it through whoever manages it.";
 
 interface PackageRecord {
   name?: unknown;
@@ -57,7 +61,7 @@ export class UpgradeError extends Error {
   constructor(
     readonly code: UpgradeErrorCode,
     message: string,
-    readonly continuation = CONTINUATION,
+    readonly continuation = UPGRADE_PROVENANCE_CONTINUATION,
     readonly reason?: UpgradeInspectionFailureReason,
   ) {
     super(message);

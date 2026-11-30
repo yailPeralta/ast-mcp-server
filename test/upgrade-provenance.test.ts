@@ -15,6 +15,7 @@ import {
   inspectUpgrade,
   planUpgrade,
   UpgradeError,
+  UPGRADE_PROVENANCE_CONTINUATION,
   UpgradeRegistryError,
   type UpgradeRuntime,
 } from "../src/services/upgrade.js";
@@ -121,15 +122,29 @@ describe("upgrade provenance planning", () => {
     },
   );
 
-  it("keeps the reinstall continuation and no reason for provenance failures", async () => {
+  it("points provenance failures to the external manager, not to ast-tool upgrade", async () => {
     const { runtime } = fixture({ cliExecutable: "/elsewhere/cli.js" });
     const error = await inspectUpgrade(runtime).catch((caught: unknown) => caught);
     expect(error).toMatchObject({
       code: "UPGRADE_PROVENANCE_UNSUPPORTED",
-      continuation:
-        "After reinstalling through its owning toolchain, run: ast-tool upgrade --check",
+      continuation: UPGRADE_PROVENANCE_CONTINUATION,
     });
+    expect(UPGRADE_PROVENANCE_CONTINUATION).toBe(
+      "This installation is managed outside ast-tool; upgrade it through whoever manages it.",
+    );
     expect((error as UpgradeError).reason).toBeUndefined();
+  });
+
+  it("does not suggest ast-tool upgrade for a pinned install in a custom npm prefix", async () => {
+    const { runtime } = fixture({
+      packageRoot: "/consumer/node_modules/ast-mcp-server",
+      cliExecutable: "/consumer/node_modules/ast-mcp-server/dist/cli.js",
+    });
+    const error = await inspectUpgrade(runtime).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "UPGRADE_PROVENANCE_UNSUPPORTED" });
+    expect(JSON.stringify({ ...(error as object), message: (error as Error).message })).not.toMatch(
+      /ast-tool upgrade/,
+    );
   });
 
   it("uses Volta only for a separately proven Volta-owned installation", async () => {

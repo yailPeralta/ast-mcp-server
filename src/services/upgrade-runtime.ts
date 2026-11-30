@@ -15,7 +15,11 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { promisify } from "node:util";
-import { UpgradeRegistryError, type UpgradeRuntime } from "./upgrade.js";
+import {
+  UPGRADE_PROVENANCE_CONTINUATION,
+  UpgradeRegistryError,
+  type UpgradeRuntime,
+} from "./upgrade.js";
 
 interface ExecutionResult {
   stdout: string;
@@ -41,9 +45,14 @@ export interface UpgradeRuntimeLease {
 
 export class UpgradeCleanupError extends Error {
   readonly code = "UPGRADE_CLEANUP_FAILED";
+  readonly continuation: string;
   constructor(readonly primaryCode?: string) {
     super("Upgrade temporary files could not be removed safely.");
     this.name = "UpgradeCleanupError";
+    this.continuation =
+      primaryCode === "UPGRADE_PROVENANCE_UNSUPPORTED"
+        ? UPGRADE_PROVENANCE_CONTINUATION
+        : "ast-tool upgrade --check";
   }
 }
 
