@@ -2,7 +2,27 @@ import { link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assertSafeOperationFile } from "../src/services/safe-file.js";
+import { assertSafeOperationFile, isSameFilePath } from "../src/services/safe-file.js";
+
+describe("isSameFilePath", () => {
+  it("matches a forward-slash ts-morph path against a backslash realpath on win32", () => {
+    expect(isSameFilePath("C:\\work\\toy\\src\\a.ts", "C:/work/toy/src/a.ts", "win32")).toBe(true);
+  });
+
+  it("ignores drive-letter and path case on win32", () => {
+    expect(isSameFilePath("C:\\work\\toy\\src\\a.ts", "c:/Work/toy/src/a.ts", "win32")).toBe(true);
+  });
+
+  it("still tells apart a path that resolves elsewhere on win32", () => {
+    expect(isSameFilePath("C:\\real\\src\\a.ts", "C:/work/toy/src/a.ts", "win32")).toBe(false);
+  });
+
+  it("compares exactly on POSIX", () => {
+    expect(isSameFilePath("/work/toy/src/a.ts", "/work/toy/src/a.ts", "linux")).toBe(true);
+    expect(isSameFilePath("/work/toy/src/a.ts", "/work/toy/src/A.ts", "linux")).toBe(false);
+    expect(isSameFilePath("/real/src/a.ts", "/work/toy/src/a.ts", "linux")).toBe(false);
+  });
+});
 
 describe("assertSafeOperationFile", () => {
   let root: string;

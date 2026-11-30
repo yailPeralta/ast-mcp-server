@@ -1,6 +1,20 @@
 import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
+/**
+ * Compares a `realpathSync` result with a path that may not be canonical in form. On win32 the
+ * candidate can carry forward slashes (ts-morph) or a different case, so it is resolved and
+ * compared case-insensitively; a path that really goes through a link still differs.
+ */
+export function isSameFilePath(
+  canonicalPath: string,
+  candidatePath: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (platform !== "win32") return canonicalPath === candidatePath;
+  return canonicalPath.toLowerCase() === path.win32.resolve(candidatePath).toLowerCase();
+}
+
 export function assertSafeOperationFile(
   projectRoot: string,
   absolutePath: string,
@@ -14,11 +28,7 @@ export function assertSafeOperationFile(
     throw new Error(`Operation target is not a regular file: ${displayPath}`);
   }
   const canonicalPath = realpathSync(absolutePath);
-  const samePath =
-    process.platform === "win32"
-      ? canonicalPath.toLowerCase() === absolutePath.toLowerCase()
-      : canonicalPath === absolutePath;
-  if (!samePath) {
+  if (!isSameFilePath(canonicalPath, absolutePath)) {
     throw new Error(`Operation target traverses a symbolic link: ${displayPath}`);
   }
   if (process.platform !== "win32" && fileStat.nlink !== 1) {
