@@ -7,6 +7,13 @@ import process from "node:process";
 
 const executableName = path.basename(process.argv[1]).replace(/\.(?:cmd|exe)$/i, "");
 const args = process.argv.slice(2);
+// Records every invocation, the version probe included, as `<name>\t<JSON args>\t<cwd>`.
+if (process.env.FAKE_AGENT_INVOCATION_LOG) {
+  fs.appendFileSync(
+    process.env.FAKE_AGENT_INVOCATION_LOG,
+    `${executableName}\t${JSON.stringify(args)}\t${process.cwd()}\n`,
+  );
+}
 const stateEnvironment = `FAKE_${executableName.toUpperCase()}_STATE`;
 const statePath =
   process.env[stateEnvironment] ??

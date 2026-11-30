@@ -251,6 +251,19 @@ ast-tool setup --agents claude --yes --no-guidance --scope project --project-roo
 
 Claude Code reports only the highest-precedence `ast` entry: local, then project, then user. An entry at a higher-precedence scope than the requested one that runs this package's entry point as a connected stdio server is reported as `unchanged`; any other such entry is a conflict, because it hides the requested scope. An entry at a lower-precedence scope leaves the requested scope to be registered.
 
+To see what setup would do first, add `--dry-run`:
+
+```bash
+ast-tool setup --agents claude,hermes --yes --dry-run
+```
+
+A dry run runs no agent command, not even `<client> --version`, writes no file, and creates no temporary directory. It requires an explicit `--agents` list and `--yes`, because `--agents all` and the interactive prompt run every client to detect it. A listed client that is not on `PATH` fails exactly as it does without `--dry-run`. All other setup options apply. The result has `"dry_run": true` and contains:
+
+- `files`: every skill, guidance, and OpenCode configuration file setup would manage, with its planned `status`. These plans are exact, because computing them only reads files. An `unchanged` file is not written, and a skipped asset has no entry. The OpenCode configuration file is `conditional`: it is written only when OpenCode does not already resolve the expected `ast` entry.
+- `agents`: per client, the `executable` found on `PATH`, the `version_check` setup runs first, the `cwd` of its MCP commands (`"<temporary directory>"` stands for the empty directory a user-scope Claude Code setup creates), the ordered `inspect` commands (a `conditional` one runs only when earlier results allow it), and the `branches` for each inspection status: `missing` registers, `repairable` removes and registers again (with the `recovery` it runs if that fails), `current` changes nothing, and `conflict` (or Gemini CLI's `blocked_untrusted_folder`) stops setup before any write. OpenCode commands marked `isolated_config` run against a temporary copy of its configuration.
+
+The MCP part is a conditional plan, because the inspection that tells which branch applies is itself an agent command. The real run executes the branch that matches what its inspection finds.
+
 Guidance uses each client's verified global instruction contract rather than one universal filename:
 
 | Client   | Managed guidance destination                                                                                          |
