@@ -21,7 +21,24 @@ export type AgentTargetMcpInspection =
   | { status: "conflict" | "blocked_untrusted_folder"; detail: string }
   | { status: "error"; operation: string; result: AgentTargetCommandResult };
 
+/** One agent CLI invocation as data; the runtime resolves the executable, cwd, and environment. */
+export interface AgentCommand {
+  readonly args: readonly string[];
+  readonly stdin?: string;
+}
+
+/** Pure builders for every MCP command an agent CLI adapter can run. */
+export interface AgentTargetMcpCommands {
+  /** Ordered commands inspection may run; later ones run only when earlier results allow it. */
+  inspectCommands(context: AgentTargetMcpContext): readonly AgentCommand[];
+  registerCommand(context: AgentTargetMcpContext): AgentCommand;
+  unregisterCommand(): AgentCommand;
+  registerLegacyCommand(context: AgentTargetMcpContext): AgentCommand;
+}
+
 export interface AgentTargetMcpAdapter {
+  /** Absent for adapters whose registration is not driven through the agent CLI. */
+  readonly commands?: AgentTargetMcpCommands;
   inspect(
     runtime: AgentTargetRuntime,
     context: AgentTargetMcpContext,
@@ -193,29 +210,63 @@ function copilotStructuredInspection(
     : inspection;
 }
 
-function claudeRegister(
+/** The single executor that turns a command descriptor into a process run. */
+export function runAgentCommand(
   runtime: AgentTargetRuntime,
-  context: AgentTargetMcpContext,
-  guarded: boolean,
-) {
-  return runtime.run([
-    "mcp",
-    "add",
-    "--scope",
-    "user",
-    ...(guarded ? ["--env", APPLY_GUARD_ALLOW_ENV] : []),
-    "--transport",
-    "stdio",
-    MCP_SERVER_NAME,
-    "--",
-    context.nodeExecutable,
-    context.serverEntryPath,
-  ]);
+  command: AgentCommand,
+): Promise<AgentTargetCommandResult> {
+  return runtime.run(command.args, command.stdin);
 }
 
-const claudeMcp: AgentTargetMcpAdapter = {
+type AgentTargetCliMcpAdapter = Omit<
+  AgentTargetMcpAdapter,
+  "commands" | "register" | "unregister" | "registerLegacy"
+> & { readonly commands: AgentTargetMcpCommands };
+
+/** Derives the mutating operations from the adapter's command builders. */
+function cliMcpAdapter(adapter: AgentTargetCliMcpAdapter): AgentTargetMcpAdapter {
+  const { commands } = adapter;
+  return {
+    ...adapter,
+    register: (runtime, context) => runAgentCommand(runtime, commands.registerCommand(context)),
+    unregister: (runtime) => runAgentCommand(runtime, commands.unregisterCommand()),
+    registerLegacy: (runtime, context) =>
+      runAgentCommand(runtime, commands.registerLegacyCommand(context)),
+  };
+}
+
+const CLAUDE_SCOPE = "user";
+
+function claudeRegisterCommand(context: AgentTargetMcpContext, guarded: boolean): AgentCommand {
+  return {
+    args: [
+      "mcp",
+      "add",
+      "--scope",
+      CLAUDE_SCOPE,
+      ...(guarded ? ["--env", APPLY_GUARD_ALLOW_ENV] : []),
+      "--transport",
+      "stdio",
+      MCP_SERVER_NAME,
+      "--",
+      context.nodeExecutable,
+      context.serverEntryPath,
+    ],
+  };
+}
+
+const claudeCommands: AgentTargetMcpCommands = {
+  inspectCommands: () => [{ args: ["mcp", "get", MCP_SERVER_NAME] }],
+  registerCommand: (context) => claudeRegisterCommand(context, true),
+  unregisterCommand: () => ({ args: ["mcp", "remove", MCP_SERVER_NAME, "--scope", CLAUDE_SCOPE] }),
+  registerLegacyCommand: (context) => claudeRegisterCommand(context, false),
+};
+
+const claudeMcp = cliMcpAdapter({
+  commands: claudeCommands,
   async inspect(runtime, context) {
-    const result = await runtime.run(["mcp", "get", MCP_SERVER_NAME]);
+    const [get] = claudeCommands.inspectCommands(context);
+    const result = await runAgentCommand(runtime, get);
     const output = `${result.stdout}\n${result.stderr}`;
     if (result.exitCode !== 0)
       return /no\s+mcp\s+server.*ast/i.test(output)
@@ -247,20 +298,13 @@ const claudeMcp: AgentTargetMcpAdapter = {
         }
       : inspection;
   },
-  register: (runtime, context) => claudeRegister(runtime, context, true),
-  unregister: (runtime) => runtime.run(["mcp", "remove", MCP_SERVER_NAME, "--scope", "user"]),
-  registerLegacy: (runtime, context) => claudeRegister(runtime, context, false),
   registrationAccepted: (result) => result.exitCode === 0,
   removalAccepted: (result) => result.exitCode === 0,
-};
+});
 
-function hermesRegister(
-  runtime: AgentTargetRuntime,
-  context: AgentTargetMcpContext,
-  guarded: boolean,
-) {
-  return runtime.run(
-    [
+function hermesRegisterCommand(context: AgentTargetMcpContext, guarded: boolean): AgentCommand {
+  return {
+    args: [
       "mcp",
       "add",
       MCP_SERVER_NAME,
@@ -270,16 +314,29 @@ function hermesRegister(
       "--args",
       context.serverEntryPath,
     ],
-    "\n",
-  );
+    stdin: "\n",
+  };
 }
 
-const hermesMcp: AgentTargetMcpAdapter = {
+const hermesCommands: AgentTargetMcpCommands = {
+  inspectCommands: () => [
+    { args: ["mcp", "list"] },
+    { args: ["config", "get", "mcp_servers.ast", "--json"] },
+    { args: ["mcp", "test", MCP_SERVER_NAME] },
+  ],
+  registerCommand: (context) => hermesRegisterCommand(context, true),
+  unregisterCommand: () => ({ args: ["mcp", "remove", MCP_SERVER_NAME] }),
+  registerLegacyCommand: (context) => hermesRegisterCommand(context, false),
+};
+
+const hermesMcp = cliMcpAdapter({
+  commands: hermesCommands,
   async inspect(runtime, context) {
-    const listed = await runtime.run(["mcp", "list"]);
+    const [list, config, test] = hermesCommands.inspectCommands(context);
+    const listed = await runAgentCommand(runtime, list);
     if (listed.exitCode !== 0) return { status: "error", operation: "MCP list", result: listed };
     if (!/^\s*ast(?:\s|$)/im.test(listed.stdout)) return { status: "missing" };
-    const configured = await runtime.run(["config", "get", "mcp_servers.ast", "--json"]);
+    const configured = await runAgentCommand(runtime, config);
     const registration = parseJson(configured) as Record<string, unknown> | undefined;
     if (
       configured.exitCode !== 0 ||
@@ -304,7 +361,7 @@ const hermesMcp: AgentTargetMcpAdapter = {
         detail: "The existing 'ast' registration has unsupported configuration.",
       };
     }
-    const tested = await runtime.run(["mcp", "test", MCP_SERVER_NAME]);
+    const tested = await runAgentCommand(runtime, test);
     const expectedWithoutApply = EXPECTED_TOOLS.filter((tool) => tool !== APPLY_TOOL);
     if (
       tested.exitCode === 0 &&
@@ -336,77 +393,81 @@ const hermesMcp: AgentTargetMcpAdapter = {
       detail: "The existing 'ast' registration does not expose the expected structural tools.",
     };
   },
-  register: (runtime, context) => hermesRegister(runtime, context, true),
-  unregister: (runtime) => runtime.run(["mcp", "remove", MCP_SERVER_NAME]),
-  registerLegacy: (runtime, context) => hermesRegister(runtime, context, false),
   registrationAccepted: (result) => result.exitCode === 0 && /saved\s+'ast'/i.test(result.stdout),
   removalAccepted: (result) => result.exitCode === 0,
-};
+});
 
-function separatorRegister(
-  runtime: AgentTargetRuntime,
-  context: AgentTargetMcpContext,
-  guarded: boolean,
-) {
-  return runtime.run([
-    "mcp",
-    "add",
-    MCP_SERVER_NAME,
-    ...(guarded ? ["--env", APPLY_GUARD_ALLOW_ENV] : []),
-    "--",
-    context.nodeExecutable,
-    context.serverEntryPath,
-  ]);
+function separatorRegisterCommand(context: AgentTargetMcpContext, guarded: boolean): AgentCommand {
+  return {
+    args: [
+      "mcp",
+      "add",
+      MCP_SERVER_NAME,
+      ...(guarded ? ["--env", APPLY_GUARD_ALLOW_ENV] : []),
+      "--",
+      context.nodeExecutable,
+      context.serverEntryPath,
+    ],
+  };
 }
 
-const codexMcp: AgentTargetMcpAdapter = {
-  async inspect(runtime, context) {
-    return structuredInspection(
-      await runtime.run(["mcp", "get", MCP_SERVER_NAME, "--json"]),
-      context,
-    );
-  },
-  register: (runtime, context) => separatorRegister(runtime, context, true),
-  unregister: (runtime) => runtime.run(["mcp", "remove", MCP_SERVER_NAME]),
-  registerLegacy: (runtime, context) => separatorRegister(runtime, context, false),
-  registrationAccepted: (result) => result.exitCode === 0,
-  removalAccepted: (result) => result.exitCode === 0,
+/** Codex and Copilot share the same CLI syntax; only inspection output differs. */
+const separatorCommands: AgentTargetMcpCommands = {
+  inspectCommands: () => [{ args: ["mcp", "get", MCP_SERVER_NAME, "--json"] }],
+  registerCommand: (context) => separatorRegisterCommand(context, true),
+  unregisterCommand: () => ({ args: ["mcp", "remove", MCP_SERVER_NAME] }),
+  registerLegacyCommand: (context) => separatorRegisterCommand(context, false),
 };
 
-const copilotMcp: AgentTargetMcpAdapter = {
+const codexMcp = cliMcpAdapter({
+  commands: separatorCommands,
   async inspect(runtime, context) {
-    return copilotStructuredInspection(
-      await runtime.run(["mcp", "get", MCP_SERVER_NAME, "--json"]),
-      context,
-    );
+    const [get] = separatorCommands.inspectCommands(context);
+    return structuredInspection(await runAgentCommand(runtime, get), context);
   },
-  register: (runtime, context) => separatorRegister(runtime, context, true),
-  unregister: (runtime) => runtime.run(["mcp", "remove", MCP_SERVER_NAME]),
-  registerLegacy: (runtime, context) => separatorRegister(runtime, context, false),
   registrationAccepted: (result) => result.exitCode === 0,
   removalAccepted: (result) => result.exitCode === 0,
-};
+});
 
-function geminiRegister(
-  runtime: AgentTargetRuntime,
-  context: AgentTargetMcpContext,
-  guarded: boolean,
-) {
-  return runtime.run([
-    "mcp",
-    "add",
-    MCP_SERVER_NAME,
-    ...(guarded ? ["--env", APPLY_GUARD_ALLOW_ENV] : []),
-    context.nodeExecutable,
-    context.serverEntryPath,
-    "--scope",
-    "user",
-  ]);
+const copilotMcp = cliMcpAdapter({
+  commands: separatorCommands,
+  async inspect(runtime, context) {
+    const [get] = separatorCommands.inspectCommands(context);
+    return copilotStructuredInspection(await runAgentCommand(runtime, get), context);
+  },
+  registrationAccepted: (result) => result.exitCode === 0,
+  removalAccepted: (result) => result.exitCode === 0,
+});
+
+const GEMINI_SCOPE = "user";
+
+function geminiRegisterCommand(context: AgentTargetMcpContext, guarded: boolean): AgentCommand {
+  return {
+    args: [
+      "mcp",
+      "add",
+      MCP_SERVER_NAME,
+      ...(guarded ? ["--env", APPLY_GUARD_ALLOW_ENV] : []),
+      context.nodeExecutable,
+      context.serverEntryPath,
+      "--scope",
+      GEMINI_SCOPE,
+    ],
+  };
 }
 
-const geminiMcp: AgentTargetMcpAdapter = {
+const geminiCommands: AgentTargetMcpCommands = {
+  inspectCommands: () => [{ args: ["mcp", "list"] }],
+  registerCommand: (context) => geminiRegisterCommand(context, true),
+  unregisterCommand: () => ({ args: ["mcp", "remove", MCP_SERVER_NAME, "--scope", GEMINI_SCOPE] }),
+  registerLegacyCommand: (context) => geminiRegisterCommand(context, false),
+};
+
+const geminiMcp = cliMcpAdapter({
+  commands: geminiCommands,
   async inspect(runtime, context) {
-    const result = await runtime.run(["mcp", "list"]);
+    const [list] = geminiCommands.inspectCommands(context);
+    const result = await runAgentCommand(runtime, list);
     const output = `${result.stdout}\n${result.stderr}`;
     if (
       /MCP servers are disabled in untrusted folders\. Trust this folder to continue\./i.test(
@@ -443,12 +504,9 @@ const geminiMcp: AgentTargetMcpAdapter = {
         }
       : inspection;
   },
-  register: (runtime, context) => geminiRegister(runtime, context, true),
-  unregister: (runtime) => runtime.run(["mcp", "remove", MCP_SERVER_NAME, "--scope", "user"]),
-  registerLegacy: (runtime, context) => geminiRegister(runtime, context, false),
   registrationAccepted: (result) => result.exitCode === 0,
   removalAccepted: (result) => result.exitCode === 0,
-};
+});
 
 const opencodeMcp: AgentTargetMcpAdapter = {
   async inspect() {
