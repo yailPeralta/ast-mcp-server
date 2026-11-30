@@ -7,12 +7,17 @@ import {
   createManagedFileApplyContext,
   hashBytes,
   ManagedFileApplyError,
+  removeManagedDirectoryIfEmpty,
+  removeManagedFile,
+  revalidateManagedFileRemoval,
   rollbackManagedFilePlan,
   snapshotsEqual,
   verifyManagedFilePostimage,
   type ManagedFileApplyContext,
   type ManagedFileApplyHooks,
   type ManagedFilePlan,
+  type ManagedFileRemovalPlan,
+  type ManagedFileSnapshot,
   type ManagedFileStatus,
 } from "./managed-file.js";
 
@@ -60,12 +65,20 @@ function validateRelease(release: ManagedBundleRelease): void {
   }
 }
 
-export async function planManagedBundle(options: {
+interface ManagedBundleInspection<F extends ManagedBundleFile> {
+  entries: Array<{ file: F; destination: string; snapshot: ManagedFileSnapshot }>;
+  canonicalRoot: string;
+  exactCurrent: boolean;
+  empty: boolean;
+  exactPredecessor: boolean;
+}
+
+/** Validates the releases, resolves the destinations, and matches them against every release. */
+async function inspectManagedBundle<F extends ManagedBundleFile>(options: {
   destinationRoot: string;
-  current: { files: readonly ManagedBundleSourceFile[] };
+  current: { files: readonly F[] };
   predecessors: readonly ManagedBundleRelease[];
-  force?: boolean;
-}): Promise<ManagedBundlePlan> {
+}): Promise<ManagedBundleInspection<F>> {
   validateRelease(options.current);
   for (const predecessor of options.predecessors) validateRelease(predecessor);
   const signatures = [options.current, ...options.predecessors].map((release) =>
@@ -84,11 +97,6 @@ export async function planManagedBundle(options: {
     )
   ) {
     throw new Error("Managed bundle predecessor contains an unmanaged current path.");
-  }
-  for (const file of options.current.files) {
-    if (hashBytes(file.content) !== file.sha256) {
-      throw new Error(`Managed bundle digest does not match source asset: ${file.path}`);
-    }
   }
   const canonicalRoot = path.dirname(
     await canonicalizeFuturePath(path.join(options.destinationRoot, ".managed-bundle-root")),
@@ -132,6 +140,21 @@ export async function planManagedBundle(options: {
         : snapshot.exists && snapshot.sha256 === predecessor.sha256;
     }),
   );
+  return { entries, canonicalRoot, exactCurrent, empty, exactPredecessor };
+}
+
+export async function planManagedBundle(options: {
+  destinationRoot: string;
+  current: { files: readonly ManagedBundleSourceFile[] };
+  predecessors: readonly ManagedBundleRelease[];
+  force?: boolean;
+}): Promise<ManagedBundlePlan> {
+  for (const file of options.current.files) {
+    if (hashBytes(file.content) !== file.sha256) {
+      throw new Error(`Managed bundle digest does not match source asset: ${file.path}`);
+    }
+  }
+  const { entries, exactCurrent, empty, exactPredecessor } = await inspectManagedBundle(options);
   if (!exactCurrent && !empty && !exactPredecessor && options.force !== true) {
     throw new ManagedBundleConflictError(
       entries.find(({ snapshot }) => snapshot.exists)?.destination ?? options.destinationRoot,
@@ -152,6 +175,65 @@ export async function planManagedBundle(options: {
             : "installed",
     })),
   };
+}
+
+export interface ManagedBundleRemovalPlan {
+  /** removed: every file matches one shipped release; preserved: anything else is present. */
+  status: "removed" | "absent" | "preserved";
+  destinationRoot: string;
+  /** The files to delete; empty unless the status is removed. */
+  files: ManagedFileRemovalPlan[];
+  /** Bundle directories, deepest first, deleted afterwards only when they are empty. */
+  directories: string[];
+}
+
+/**
+ * Plans the removal of a bundle with the same release matching that setup uses: the files are
+ * removed only when their bytes are exactly the current release or one predecessor.
+ */
+export async function planManagedBundleRemoval(options: {
+  destinationRoot: string;
+  current: ManagedBundleRelease;
+  predecessors: readonly ManagedBundleRelease[];
+}): Promise<ManagedBundleRemovalPlan> {
+  const { entries, canonicalRoot, exactCurrent, empty, exactPredecessor } =
+    await inspectManagedBundle(options);
+  const status = empty ? "absent" : exactCurrent || exactPredecessor ? "removed" : "preserved";
+  const directories = new Set<string>([canonicalRoot]);
+  for (const { destination } of entries) {
+    for (
+      let directory = path.dirname(destination);
+      directory !== canonicalRoot && directory.startsWith(`${canonicalRoot}${path.sep}`);
+      directory = path.dirname(directory)
+    ) {
+      directories.add(directory);
+    }
+  }
+  return {
+    status,
+    destinationRoot: canonicalRoot,
+    files:
+      status === "removed"
+        ? entries
+            .filter(({ snapshot }) => snapshot.exists)
+            .map(({ destination, snapshot }) => ({ path: destination, snapshot }))
+        : [],
+    directories: [...directories].sort((left, right) => right.length - left.length),
+  };
+}
+
+/** Deletes the planned files, then every bundle directory left empty. */
+export async function applyManagedBundleRemoval(
+  plan: ManagedBundleRemovalPlan,
+  onRemoved?: (file: ManagedFileRemovalPlan) => void,
+): Promise<void> {
+  if (plan.status !== "removed") return;
+  for (const file of plan.files) await revalidateManagedFileRemoval(file);
+  for (const file of plan.files) {
+    await removeManagedFile(file);
+    onRemoved?.(file);
+  }
+  for (const directory of plan.directories) await removeManagedDirectoryIfEmpty(directory);
 }
 
 export async function applyManagedBundle(
