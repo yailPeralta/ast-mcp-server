@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Node.js 26 is now a supported and tested runtime line, next to exact Node.js 22.13.0 and the Node.js 24 line. The CI `quality` matrix runs every gate on Node.js 26, and the release-candidate matrix gains a third `node26` lane that accepts any `v26.x` binary from the new required `AST_NODE_26_BIN` variable and publishes `node26.json`; the local-registry consumer smoke accepts `--expected-node 26` with bundled npm `11.20.0`. `engines.node` stays `>=22.13.0`, and the release toolchain stays on Node.js 24. Node.js 26 does not bundle Corepack, so Yarn for that runtime comes from a separately provisioned Corepack (`npm install -g corepack`).
+- `ast-tool setup` accepts `--no-skill` and `--no-guidance` for consumers that manage their own skills or compose their own instructions file. `--no-skill` leaves the bundled skill out: setup does not inspect, write, or report it, and an existing customized skill no longer fails setup. `--no-guidance` leaves the managed guidance block out: setup does not read or write the instruction file, so malformed managed markers no longer fail setup. With both, setup only registers or repairs the MCP entry. A skipped asset has no `skill` or `guidance` field in the per-agent result and no `physical_writes` entry. `--no-skill` with `--force-skill` is a usage error. Without the new options, setup is unchanged (#517).
 
 ### Fixed
 
