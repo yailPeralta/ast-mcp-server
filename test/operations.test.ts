@@ -687,6 +687,52 @@ describe("prepared structural operations", () => {
     expect(classifyPublicError(error)).toMatchObject({ code: "MUTATION_BLOCKED" });
   });
 
+  it("probes publication capability before staging, so an unsupported host leaves no stage", async () => {
+    const { fixture, prepared } = await oneFileReplacement();
+    const original = await fixture.read("src/value.ts");
+    const residue = async () =>
+      (await readdir(path.join(fixture.root, "src"))).filter(
+        (entry) => entry.includes(".ast-mcp-") || entry.startsWith(".ast-publication-probe-"),
+      );
+    let stagesAtPreflight: string[] | undefined;
+    setOperationTestHooksForTests({
+      onFilePhase: async (event) => {
+        if (event.operationId !== prepared.operation_id || event.phase !== "capability-preflight")
+          return;
+        stagesAtPreflight = await residue();
+        throw new Error("publication capability unsupported");
+      },
+    });
+    const error = await rejectionOf(applyOperation(prepared.operation_id, prepared.plan_hash));
+
+    expect(stagesAtPreflight).toEqual([]);
+    expect(classifyPublicError(error)).toMatchObject({ code: "MUTATION_BLOCKED" });
+    expect(await fixture.read("src/value.ts")).toBe(original);
+    expect(await residue()).toEqual([]);
+  });
+
+  it("removes its stage when staging fails after the stage file is created", async () => {
+    const { fixture, prepared } = await oneFileReplacement();
+    setOperationTestHooksForTests({
+      onFilePhase: async (event) => {
+        if (event.operationId !== prepared.operation_id || event.phase !== "capability-preflight")
+          return;
+        // The preimage no longer matches the plan, so staging fails after writing its stage.
+        await fixture.write("src/value.ts", "export const concurrent = true;\n");
+      },
+    });
+    const error = await rejectionOf(applyOperation(prepared.operation_id, prepared.plan_hash));
+
+    expect(classifyPublicError(error)).toMatchObject({ code: "CONFLICT" });
+    expect((error as Error).message).toMatch(/changed while publication was staged/);
+    expect(await fixture.read("src/value.ts")).toBe("export const concurrent = true;\n");
+    expect(
+      (await readdir(path.join(fixture.root, "src"))).filter((entry) =>
+        entry.includes(".ast-mcp-"),
+      ),
+    ).toEqual([]);
+  });
+
   it("rejects a stale plan before writing any files", async () => {
     const fixture = await renameFixture();
     const prepared = await prepareRename({

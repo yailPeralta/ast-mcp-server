@@ -1266,10 +1266,8 @@ export async function applyOperation(
               const applied: PlannedFileInternal[] = [];
               let completionCritical = false;
               try {
-                for (const file of operation.files) {
-                  staged.set(file, await stageFile(file, operationId));
-                  operationContext.checkpoint();
-                }
+                // Probe before staging: a host without the publication primitives must fail
+                // before any stage is written next to a source file.
                 const probedParents = new Set<string>();
                 for (const [index, file] of operation.files.entries()) {
                   operationContext.checkpoint();
@@ -1292,6 +1290,13 @@ export async function applyOperation(
                       { cause },
                     );
                   }
+                }
+                for (const file of operation.files) {
+                  staged.set(file, await stageFile(file, operationId));
+                  operationContext.checkpoint();
+                }
+                for (const file of operation.files) {
+                  operationContext.checkpoint();
                   if (isCreatedFile(file)) {
                     assertSafeNewOperationFile(
                       operation.project_root,
