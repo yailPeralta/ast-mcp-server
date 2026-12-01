@@ -49,8 +49,9 @@ it("locks patched transitives within every admitted parent range", async () => {
 });
 
 it("pins minimatch above every admitted parent range as a documented advisory exception", async () => {
-  // GHSA-g3hv-75wg-m249 is only fixed in minimatch >=11.0.1, and no parent admits a
-  // 11.x range yet. The pin is admitted because every parent only calls
+  // GHSA-g3hv-75wg-m249 is only fixed in minimatch >=11.0.1, and npm advisories
+  // 1251016, 1251034 and 1251035 only in >=11.0.8; no parent admits a 11.x range yet.
+  // The pin is admitted because every parent only calls
   // `minimatch(path, pattern)` or `new Minimatch(pattern, { dot: true }).match()`,
   // none of the API removed in 11 (makeRe, Minimatch#regexp, AST, maxExtglobRecursion).
   // Drop the exception once the parents below declare a range that admits 11.
@@ -63,15 +64,15 @@ it("pins minimatch above every admitted parent range as a documented advisory ex
     { version?: string; resolution?: string; dependencies?: Record<string, string> }
   >;
 
-  expect.soft(manifest.resolutions?.minimatch).toBe("11.0.3");
-  expect.soft(lock["minimatch@npm:11.0.3"]).toMatchObject({
-    version: "11.0.3",
-    resolution: "minimatch@npm:11.0.3",
+  expect.soft(manifest.resolutions?.minimatch).toBe("11.0.10");
+  expect.soft(lock["minimatch@npm:11.0.10"]).toMatchObject({
+    version: "11.0.10",
+    resolution: "minimatch@npm:11.0.10",
   });
   const minimatchEntries = Object.keys(lock).filter((key) =>
     key.split(", ").some((selector) => selector.startsWith("minimatch@npm:")),
   );
-  expect.soft(minimatchEntries).toEqual(["minimatch@npm:11.0.3"]);
+  expect.soft(minimatchEntries).toEqual(["minimatch@npm:11.0.10"]);
 
   const parents = {
     "@eslint/config-array": "npm:^10.2.4",
