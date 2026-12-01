@@ -8,6 +8,8 @@ Incompatible changes to a documented contract are listed under `### Breaking` in
 
 ## [Unreleased]
 
+## [0.21.0] — not yet published (2026-12-01)
+
 ### Added
 
 - Node.js 26 is now a supported and tested runtime line, next to exact Node.js 22.13.0 and the Node.js 24 line. The CI `quality` matrix runs every gate on Node.js 26, and the release-candidate matrix gains a third `node26` lane that accepts any `v26.x` binary from the new required `AST_NODE_26_BIN` variable and publishes `node26.json`; the local-registry consumer smoke accepts `--expected-node 26` with bundled npm `11.20.0`. `engines.node` stays `>=22.13.0`, and the release toolchain stays on Node.js 24. Node.js 26 does not bundle Corepack, so Yarn for that runtime comes from a separately provisioned Corepack (`npm install -g corepack`).
