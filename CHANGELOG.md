@@ -8,7 +8,11 @@ Incompatible changes to a documented contract are listed under `### Breaking` in
 
 ## [Unreleased]
 
-## [0.21.0] — not yet published (2026-12-01)
+## [0.21.0] — published to `latest` and `next`, registry verified (2026-12-01)
+
+### Release status
+
+- npm published immutable `0.21.0` bytes with integrity `sha512-e+m5+DsgbQ4PWDc3c4wDYJFGsJkniUGNA1FezLQG4qoSkAfHl6EnLmrhXqZu+o203h8tSdnka2/jo3GuZBDFcA==` (publish run `46725825233`). Public-registry verification passed (run `46726771080`) with every consumer gate run; `latest` and `next` both resolve to `0.21.0` (promotion run `46747096036`); and npm `gitHead`, the annotated `v0.21.0` tag, and the GitHub Release target exact commit `80dcc3e7b08e2178adf30ec3794c1d09fb9bbe67`.
 
 ### Added
 
