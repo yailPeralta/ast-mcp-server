@@ -150,16 +150,16 @@ The plan result MUST report per file `resolution.files[].checks[]` of `{gate, st
 
 Prepare and apply MUST use only existing public codes, mapped exactly as follows (this table is identical in the design):
 
-| Condition | Code |
-| --- | --- |
-| Missing `project_root`, or a root that is not a project (both tools) | INVALID_INPUT or PROJECT_NOT_FOUND (existing) |
-| Unknown or no-longer-matching `hunk_id` | STALE_WORKSPACE |
-| Malformed request: duplicate `hunk_id`, `text` without `custom`, `custom` without `text`, size limits, a resolution targeting an inventory-only or `resolvable: false` file | INVALID_INPUT |
+| Condition                                                                                                                                                                                                                 | Code                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Missing `project_root`, or a root that is not a project (both tools)                                                                                                                                                      | INVALID_INPUT or PROJECT_NOT_FOUND (existing)        |
+| Unknown or no-longer-matching `hunk_id`                                                                                                                                                                                   | STALE_WORKSPACE                                      |
+| Malformed request: duplicate `hunk_id`, `text` without `custom`, `custom` without `text`, size limits, a resolution targeting an inventory-only or `resolvable: false` file                                               | INVALID_INPUT                                        |
 | Missing coverage (any hunk of any resolvable conflicted file has no resolution), a malformed conflicted program file in the workspace, confinement violation, marker in replacement or residual marker, JSON gate failure | MUTATION_BLOCKED (thrown at prepare; no plan exists) |
-| New TypeScript errors without `allow_new_errors`, or a worsened template delta with `block_on_template_errors` | Blocked plan with `block_reason` (existing behavior) |
-| Truncated walk at prepare (coverage unprovable) | INCOMPLETE_EVIDENCE |
-| No conflicts at prepare | NOT_FOUND |
-| Plan stale at apply (file or workspace drift) | CONFLICT (existing) |
+| New TypeScript errors without `allow_new_errors`, or a worsened template delta with `block_on_template_errors`                                                                                                            | Blocked plan with `block_reason` (existing behavior) |
+| Truncated walk at prepare (coverage unprovable)                                                                                                                                                                           | INCOMPLETE_EVIDENCE                                  |
+| No conflicts at prepare                                                                                                                                                                                                   | NOT_FOUND                                            |
+| Plan stale at apply (file or workspace drift)                                                                                                                                                                             | CONFLICT (existing)                                  |
 
 #### Scenario: Malformed program file elsewhere
 

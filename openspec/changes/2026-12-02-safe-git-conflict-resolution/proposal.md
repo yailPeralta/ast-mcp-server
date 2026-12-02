@@ -40,30 +40,30 @@ Agents resolve conflicts by reading whole files, rewriting them, and guessing ou
 
 Exploration approaches A then C, delivered as chained PRs:
 
-| PR | Scope |
-| --- | --- |
-| 1 | Read-only `ast_get_conflicts`, plus catalog/Harness ripple |
-| 2 | `resolve_conflicts` kind through `createPlan`, plus catalog/Harness ripple |
+| PR  | Scope                                                                      |
+| --- | -------------------------------------------------------------------------- |
+| 1   | Read-only `ast_get_conflicts`, plus catalog/Harness ripple                 |
+| 2   | `resolve_conflicts` kind through `createPlan`, plus catalog/Harness ripple |
 
 Choices per hunk: `current`, `incoming`, `both_current_first`, `both_incoming_first`, `custom` (limited to the hunk region). All conflicted files go in one multi-file plan, so leftover markers do not distort the baseline.
 
 ## Affected Areas
 
-| Area | Impact |
-| --- | --- |
-| `src/services/git-conflict-{markers,state,inventory}.ts`, `src/services/conflict-resolution-operation.ts`, `src/tools/{get,resolve}_conflicts.ts` | New |
-| `src/services/operations.ts`, `angular-templates.ts`, `operation-plan-file.ts`, `src/tools/{apply_operation,operation-schema,catalog}.ts` | Modified (block policy unchanged) |
-| `test/fixtures/tool-inventory.json`, catalog/MCP/batch tests, README, `skills/structural-code-editing` | Modified (known cost) |
+| Area                                                                                                                                              | Impact                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `src/services/git-conflict-{markers,state,inventory}.ts`, `src/services/conflict-resolution-operation.ts`, `src/tools/{get,resolve}_conflicts.ts` | New                               |
+| `src/services/operations.ts`, `angular-templates.ts`, `operation-plan-file.ts`, `src/tools/{apply_operation,operation-schema,catalog}.ts`         | Modified (block policy unchanged) |
+| `test/fixtures/tool-inventory.json`, catalog/MCP/batch tests, README, `skills/structural-code-editing`                                            | Modified (known cost)             |
 
 ## Risks
 
-| Risk | Likelihood | Mitigation |
-| --- | --- | --- |
-| Literal markers in docs or fixtures (false positives) | Med | Strict marker grammar, inventory reports parse failures |
-| Marker-less conflicts missed | High | `markers_only` coverage stated in every result |
-| Wrong side labels under rebase | Med | Role labels come from marker position; state files only add meanings, reported `unverified` when ambiguous; rebase fixtures |
-| Catalog and Harness ripple costs more than the code | High | Budgeted per PR |
-| Apply is Linux-only | Known | Prepare and preview work everywhere |
+| Risk                                                  | Likelihood | Mitigation                                                                                                                  |
+| ----------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Literal markers in docs or fixtures (false positives) | Med        | Strict marker grammar, inventory reports parse failures                                                                     |
+| Marker-less conflicts missed                          | High       | `markers_only` coverage stated in every result                                                                              |
+| Wrong side labels under rebase                        | Med        | Role labels come from marker position; state files only add meanings, reported `unverified` when ambiguous; rebase fixtures |
+| Catalog and Harness ripple costs more than the code   | High       | Budgeted per PR                                                                                                             |
+| Apply is Linux-only                                   | Known      | Prepare and preview work everywhere                                                                                         |
 
 ## Rollback Plan
 

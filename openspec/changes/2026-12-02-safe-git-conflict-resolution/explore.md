@@ -43,11 +43,11 @@
 
 ## Approaches
 
-| | Safety | Agent cost | Effort | Fit | Cross-platform |
-|---|---|---|---|---|---|
-| A. Read-only inventory and compact hunk views (`ast_get_conflicts`) | Highest | Large read reduction; agent still writes | Low–Med | Excellent (new read tool) | Full |
-| B. Structural auto-resolution of proven-safe hunks | High only with a tiny rule set; each rule is a proof burden | Lowest where it applies | High | Medium (merge engine, overlaps Mergiraf) | Prepare everywhere, apply Linux-only |
-| C. Resolution operation (`resolve_conflicts` kind, per-hunk `current` / `incoming` / `both_*` / `custom`) | High (judgment confined to hunks, hash chain reused) | Small payload per hunk | Medium | Strong (reuses `createPlan`, locks, receipts) | Prepare everywhere, apply Linux-only |
+|                                                                                                           | Safety                                                      | Agent cost                               | Effort  | Fit                                           | Cross-platform                       |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------- | ------- | --------------------------------------------- | ------------------------------------ |
+| A. Read-only inventory and compact hunk views (`ast_get_conflicts`)                                       | Highest                                                     | Large read reduction; agent still writes | Low–Med | Excellent (new read tool)                     | Full                                 |
+| B. Structural auto-resolution of proven-safe hunks                                                        | High only with a tiny rule set; each rule is a proof burden | Lowest where it applies                  | High    | Medium (merge engine, overlaps Mergiraf)      | Prepare everywhere, apply Linux-only |
+| C. Resolution operation (`resolve_conflicts` kind, per-hunk `current` / `incoming` / `both_*` / `custom`) | High (judgment confined to hunks, hash chain reused)        | Small payload per hunk                   | Medium  | Strong (reuses `createPlan`, locks, receipts) | Prepare everywhere, apply Linux-only |
 
 ## Recommendation
 

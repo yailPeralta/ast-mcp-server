@@ -2,15 +2,15 @@
 
 ## Review Workload Forecast
 
-| Field                       | Value                                                                                   |
-| --------------------------- | --------------------------------------------------------------------------------------- |
-| Review budget               | 800 changed lines per PR (committed golden fixtures excluded)                           |
-| Estimated changed lines     | ~3.3k authored across 6 PRs (1a ~520, 1b ~480, 1c ~580, 2a ~520, 2b ~620, 2c ~600)      |
-| 400-line budget risk        | High as a single PR (~3.3k); Medium per slice (every PR is 480-620, all under 800 but above 400) |
-| Chained PRs recommended     | Yes                                                                                     |
-| Suggested split             | 1a -> 1b -> 1c (read-only) -> 2a -> 2b -> 2c (resolution)                               |
-| Delivery strategy           | auto-chain                                                                              |
-| Chain strategy              | stacked-to-main (chosen 2026-12-02)                                                     |
+| Field                   | Value                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| Review budget           | 800 changed lines per PR (committed golden fixtures excluded)                                    |
+| Estimated changed lines | ~3.3k authored across 6 PRs (1a ~520, 1b ~480, 1c ~580, 2a ~520, 2b ~620, 2c ~600)               |
+| 400-line budget risk    | High as a single PR (~3.3k); Medium per slice (every PR is 480-620, all under 800 but above 400) |
+| Chained PRs recommended | Yes                                                                                              |
+| Suggested split         | 1a -> 1b -> 1c (read-only) -> 2a -> 2b -> 2c (resolution)                                        |
+| Delivery strategy       | auto-chain                                                                                       |
+| Chain strategy          | stacked-to-main (chosen 2026-12-02)                                                              |
 
 Decision needed before apply: No (budget 800, auto-chain, stacked-to-main decided).
 Chained PRs recommended: Yes
@@ -29,35 +29,35 @@ Chain strategy: stacked-to-main
 
 ### Suggested Work Units
 
-| Unit | Goal                                                     | PR (base)   | Focused test command                                                                                  | Runtime harness                                         | Rollback boundary                                   |
-| ---- | -------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------- |
-| 1    | Pure parse/classify module, goldens, generator           | 1a (main)   | `yarn vitest run test/git-conflict-markers.test.ts test/git-conflict-fixtures-provenance.test.ts`     | N/A: pure module, not wired                             | revert 3 new src/test files, generator, goldens     |
-| 2    | State and inventory adapters                             | 1b (1a)     | `yarn vitest run test/git-conflict-state.test.ts test/git-conflict-inventory.test.ts`                  | N/A: not wired to a tool                                | revert 2 new services and tests                     |
-| 3    | `ast_get_conflicts`, optional catalog entry, pins, A/B   | 1c (1b)     | `yarn vitest run test/get-conflicts.test.ts test/tool-catalog.test.ts test/tool-inventory.test.ts`     | `yarn test:dsh-adapter`; `scripts/mcp-smoke.mjs` listing | revert tool, catalog, pins together                 |
-| 4    | `resolveHunks`, JSON gate, `pinFiles`/`templateScope` seams | 2a (1c)  | `yarn vitest run test/git-conflict-resolve.test.ts test/operations-seams.test.ts test/plan-hash-unchanged.test.ts` | N/A: seams inert for existing kinds, proven by hash goldens | revert additive seams and resolve function        |
-| 5    | `prepareResolveConflicts`, kind enums, integration       | 2b (2a)     | `yarn vitest run test/conflict-resolution-operation.test.ts test/apply-operation.test.ts`              | Linux apply roundtrip under the apply guard             | revert operation module and kind enum values        |
-| 6    | `ast_resolve_conflicts`, schema, pins, ADR, skill, docs, canary | 2c (2b) | `yarn vitest run test/resolve-conflicts.test.ts test/tool-catalog.test.ts test/declared-tool-contracts.test.ts` | Real-project canary on scratch copy of agd-transportes-front | revert tool, pins, docs together                |
+| Unit | Goal                                                            | PR (base) | Focused test command                                                                                               | Runtime harness                                              | Rollback boundary                               |
+| ---- | --------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ----------------------------------------------- |
+| 1    | Pure parse/classify module, goldens, generator                  | 1a (main) | `yarn vitest run test/git-conflict-markers.test.ts test/git-conflict-fixtures-provenance.test.ts`                  | N/A: pure module, not wired                                  | revert 3 new src/test files, generator, goldens |
+| 2    | State and inventory adapters                                    | 1b (1a)   | `yarn vitest run test/git-conflict-state.test.ts test/git-conflict-inventory.test.ts`                              | N/A: not wired to a tool                                     | revert 2 new services and tests                 |
+| 3    | `ast_get_conflicts`, optional catalog entry, pins, A/B          | 1c (1b)   | `yarn vitest run test/get-conflicts.test.ts test/tool-catalog.test.ts test/tool-inventory.test.ts`                 | `yarn test:dsh-adapter`; `scripts/mcp-smoke.mjs` listing     | revert tool, catalog, pins together             |
+| 4    | `resolveHunks`, JSON gate, `pinFiles`/`templateScope` seams     | 2a (1c)   | `yarn vitest run test/git-conflict-resolve.test.ts test/operations-seams.test.ts test/plan-hash-unchanged.test.ts` | N/A: seams inert for existing kinds, proven by hash goldens  | revert additive seams and resolve function      |
+| 5    | `prepareResolveConflicts`, kind enums, integration              | 2b (2a)   | `yarn vitest run test/conflict-resolution-operation.test.ts test/apply-operation.test.ts`                          | Linux apply roundtrip under the apply guard                  | revert operation module and kind enum values    |
+| 6    | `ast_resolve_conflicts`, schema, pins, ADR, skill, docs, canary | 2c (2b)   | `yarn vitest run test/resolve-conflicts.test.ts test/tool-catalog.test.ts test/declared-tool-contracts.test.ts`    | Real-project canary on scratch copy of agd-transportes-front | revert tool, pins, docs together                |
 
 ## Spec scenario coverage map
 
-| Spec / requirement                                                                 | Tasks            |
-| ---------------------------------------------------------------------------------- | ---------------- |
-| inventory: marker grammar (diff3, size 9 + CRLF, zdiff3), false positives, malformed | 1.1-1.4          |
-| inventory: hunk ids (stable, in-hunk edit, outside edit, identical via `k`)        | 1.5, 1.6         |
-| inventory: classification (identical, base, no base, whitespace, template)         | 1.7, 1.8         |
-| inventory: roles and every state (merge, rebase, cherry-pick, revert, ambiguous, none, no repo, worktree) | 2.1, 2.2 |
-| inventory: file classes, inventory-only hints, binary, tsconfig, project fallback  | 2.3-2.6          |
-| inventory: bounded output, hunk cap, scan bound, no side effects, clean tree       | 2.5-2.8, 3.1-3.4 |
-| inventory: strict input, registration                                              | 3.1-3.6          |
-| resolution: choices, missing/duplicate/custom-without-text, ordering               | 4.1-4.4, 5.1-5.4 |
-| resolution: confinement, marker in custom, CRLF preserved                          | 4.1-4.4          |
-| resolution: stale id (prepare) and stale plan (apply)                              | 5.3, 5.8         |
-| resolution: multi-file, partial refused, masked-error, program vs aux routing      | 5.1-5.6          |
-| resolution: gates (TS block, JSON invalid/duplicate, syntax_only, lockfile INVALID_INPUT, incomplete evidence) | 4.5-4.8, 5.5-5.7 |
-| resolution: error mapping, truncated walk, NOT_FOUND, cancel, `.git` untouched, platform | 5.9-5.14, 6.1-6.3 |
-| template-check: scope, compiler-cli missing, opt-in block, TS-only absent, component TS edit, rename unchanged | 4.9-4.12, 5.7 |
-| contracts: slice 1 and slice 2 pins, canary pin source, silent drift, lifecycle    | 3.5-3.8, 6.4-6.7 |
-| resolution: no unmeasured savings claims (docs scan)                               | 3.11, 6.10, 6.12 |
+| Spec / requirement                                                                                             | Tasks             |
+| -------------------------------------------------------------------------------------------------------------- | ----------------- |
+| inventory: marker grammar (diff3, size 9 + CRLF, zdiff3), false positives, malformed                           | 1.1-1.4           |
+| inventory: hunk ids (stable, in-hunk edit, outside edit, identical via `k`)                                    | 1.5, 1.6          |
+| inventory: classification (identical, base, no base, whitespace, template)                                     | 1.7, 1.8          |
+| inventory: roles and every state (merge, rebase, cherry-pick, revert, ambiguous, none, no repo, worktree)      | 2.1, 2.2          |
+| inventory: file classes, inventory-only hints, binary, tsconfig, project fallback                              | 2.3-2.6           |
+| inventory: bounded output, hunk cap, scan bound, no side effects, clean tree                                   | 2.5-2.8, 3.1-3.4  |
+| inventory: strict input, registration                                                                          | 3.1-3.6           |
+| resolution: choices, missing/duplicate/custom-without-text, ordering                                           | 4.1-4.4, 5.1-5.4  |
+| resolution: confinement, marker in custom, CRLF preserved                                                      | 4.1-4.4           |
+| resolution: stale id (prepare) and stale plan (apply)                                                          | 5.3, 5.8          |
+| resolution: multi-file, partial refused, masked-error, program vs aux routing                                  | 5.1-5.6           |
+| resolution: gates (TS block, JSON invalid/duplicate, syntax_only, lockfile INVALID_INPUT, incomplete evidence) | 4.5-4.8, 5.5-5.7  |
+| resolution: error mapping, truncated walk, NOT_FOUND, cancel, `.git` untouched, platform                       | 5.9-5.14, 6.1-6.3 |
+| template-check: scope, compiler-cli missing, opt-in block, TS-only absent, component TS edit, rename unchanged | 4.9-4.12, 5.7     |
+| contracts: slice 1 and slice 2 pins, canary pin source, silent drift, lifecycle                                | 3.5-3.8, 6.4-6.7  |
+| resolution: no unmeasured savings claims (docs scan)                                                           | 3.11, 6.10, 6.12  |
 
 ## PR 1a: Pure markers module (~520, base main)
 
@@ -65,20 +65,20 @@ Start: main. End: `parseConflicts`, `classifyHunk` exported and tested on string
 
 ### Unit 1: parse and classify
 
-- [ ] 1.1 RED `test/git-conflict-markers.test.ts` (grammar): merge/diff3/zdiff3 goldens, size 7 and 9, CRLF, BOM, EOF, empty sides, stray `=======`, indented marker, other-size marker as content.
-- [ ] 1.2 RED malformed: unclosed, nested, `missing_separator` return `{status:"malformed", line, reason}` and no partial hunks.
-- [ ] 1.3 GREEN create `src/services/git-conflict-markers.ts` with `ConflictHunk`/`ConflictParse` types and `parseConflicts(text, file)` (UTF-16 offsets, per-hunk EOL, sides verbatim).
-- [ ] 1.4 RED+GREEN `labels` sanitized to 80 chars; `style` is `merge` or `diff3` (zdiff3 reported as `diff3`).
-- [ ] 1.5 RED hunk id: stable on rerun, changes on in-hunk edit, unchanged on outside edit or earlier hand resolution, `k` distinguishes identical hunks.
-- [ ] 1.6 GREEN `hunk_id = hex16(sha256("ast-conflict-v1\0"+path+"\0"+k+"\0"+utf8(hunkText)))`.
-- [ ] 1.7 RED `classifyHunk(text, hunk, syntax)`: `identical` (suggestion `current`), `one_side_equals_base` (changed side), no-base never emits it, `whitespace_only` for TS/JSON via scanner tokens (suggestion null), template whitespace is `needs_judgment`.
-- [ ] 1.8 GREEN implement `classifyHunk`. REFACTOR. Commit `feat(conflicts): parse and classify git conflict hunks`.
+- [x] 1.1 RED `test/git-conflict-markers.test.ts` (grammar): merge/diff3/zdiff3 goldens, size 7 and 9, CRLF, BOM, EOF, empty sides, stray `=======`, indented marker, other-size marker as content.
+- [x] 1.2 RED malformed: unclosed, nested, `missing_separator` return `{status:"malformed", line, reason}` and no partial hunks.
+- [x] 1.3 GREEN create `src/services/git-conflict-markers.ts` with `ConflictHunk`/`ConflictParse` types and `parseConflicts(text, file)` (UTF-16 offsets, per-hunk EOL, sides verbatim).
+- [x] 1.4 RED+GREEN `labels` sanitized to 80 chars; `style` is `merge` or `diff3` (zdiff3 reported as `diff3`).
+- [x] 1.5 RED hunk id: stable on rerun, changes on in-hunk edit, unchanged on outside edit or earlier hand resolution, `k` distinguishes identical hunks.
+- [x] 1.6 GREEN `hunk_id = hex16(sha256("ast-conflict-v1\0"+path+"\0"+k+"\0"+utf8(hunkText)))`.
+- [x] 1.7 RED `classifyHunk(text, hunk, syntax)`: `identical` (suggestion `current`), `one_side_equals_base` (changed side), no-base never emits it, `whitespace_only` for TS/JSON via scanner tokens (suggestion null), template whitespace is `needs_judgment`.
+- [x] 1.8 GREEN implement `classifyHunk`. REFACTOR. Commit `feat(conflicts): parse and classify git conflict hunks`.
 
 ### Unit 1b: fixture generator and provenance
 
-- [ ] 1.9 RED `test/git-conflict-fixtures-provenance.test.ts`: regenerate into a temp dir and byte-compare to `test/fixtures/conflicts/**`; skip with a reported reason when git is absent or older than 2.35.
-- [ ] 1.10 GREEN `scripts/generate-conflict-fixtures.mjs` with pinned env (`GIT_CONFIG_NOSYSTEM=1`, temp `HOME`, fixed identity and dates, `-c merge.conflictStyle=merge|diff3|zdiff3`); scenarios: merge, rebase, cherry-pick, revert, CRLF, size 9. Commit goldens separately (`test(conflicts): add generated conflict goldens`).
-- [ ] 1.11 Verify: format, lint, typecheck, test, build; open PR 1a (`type:feature`).
+- [x] 1.9 RED `test/git-conflict-fixtures-provenance.test.ts`: regenerate into a temp dir and byte-compare to `test/fixtures/conflicts/**`; skip with a reported reason when git is absent or older than 2.35.
+- [x] 1.10 GREEN `scripts/generate-conflict-fixtures.mjs` with pinned env (`GIT_CONFIG_NOSYSTEM=1`, temp `HOME`, fixed identity and dates, `-c merge.conflictStyle=merge|diff3|zdiff3`); scenarios: merge, rebase, cherry-pick, revert, CRLF, size 9. Commit goldens separately (`test(conflicts): add generated conflict goldens`).
+- [x] 1.11 Verify: format, lint, typecheck, test, build; open PR 1a (`type:feature`).
 
 ## PR 1b: State and inventory adapters (~480, base 1a)
 
