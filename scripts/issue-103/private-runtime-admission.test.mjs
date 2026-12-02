@@ -94,12 +94,11 @@ const fallbackPrepareScript = `
     await listTar({
       file: archive,
       strict: true,
-      onentry(entry) {
+      onEntry(entry) {
         headers.entries += 1;
         if (entry.uid && entry.uid !== 0) headers.nonZeroUid += 1;
         if (entry.gid && entry.gid !== 0) headers.nonZeroGid += 1;
         if ((entry.mode ?? 0) & 0o022) headers.unsafeMode += 1;
-        entry.resume();
       },
     });
     assert.deepEqual({ ...headers, entries: headers.entries }, { nonZeroUid: 0, nonZeroGid: 0, unsafeMode: 0, entries: headers.entries });

@@ -4,11 +4,11 @@ import { constants as fsConstants } from "node:fs";
 import { lstat, open, opendir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { Readable, Transform } from "node:stream";
+import { Readable, Transform, Writable } from "node:stream";
 import { clearTimeout, setTimeout } from "node:timers";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
-import { t as listTar } from "tar";
+import { entries as tarEntries } from "tar";
 
 const DEFAULT_LIMITS = Object.freeze({
   maxCompressedBytes: 8 * 1024 * 1024,
@@ -135,7 +135,7 @@ function countInflatedBytes(limits, state) {
   });
 }
 
-function collectEntry(
+async function collectEntry(
   entry,
   limits,
   state,
@@ -152,41 +152,28 @@ function collectEntry(
 
   if (entry.type === "Directory") {
     explicitDirectories.add(entry.path.replace(/\/$/u, ""));
-    entry.resume();
-    return Promise.resolve();
+    return;
   }
-  if (entry.type !== "File" && entry.type !== "OldFile") {
-    entry.resume();
+  if (entry.type !== "File" && entry.type !== "OldFile")
     blocked(`archive contains unsupported entry type ${entry.type} at ${entry.path}`);
-  }
   if ((entry.size ?? 0) > limits.maxFileBytes)
     blocked(`file entry exceeds ${limits.maxFileBytes} bytes: ${entry.path}`);
 
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let fileBytes = 0;
-    entry.on("data", (chunk) => {
-      fileBytes += chunk.length;
-      if (fileBytes > limits.maxFileBytes) {
-        entry.destroy(
-          blockedError(`file entry exceeds ${limits.maxFileBytes} bytes: ${entry.path}`),
-        );
-        return;
-      }
-      chunks.push(chunk);
-    });
-    entry.once("error", reject);
-    entry.once("end", () => {
-      entriesByPath.set(entry.path, {
-        bytes: Buffer.concat(chunks),
-        mode: entry.mode ?? 0,
-        size: fileBytes,
-      });
-      state.maxFileBytes = Math.max(state.maxFileBytes, fileBytes);
-      resolve();
-    });
-    entry.resume();
+  const chunks = [];
+  let fileBytes = 0;
+  for await (const chunk of entry.body) {
+    fileBytes += chunk.length;
+    if (fileBytes > limits.maxFileBytes)
+      blocked(`file entry exceeds ${limits.maxFileBytes} bytes: ${entry.path}`);
+    // Body chunks are views into the reader's input; keep a copy.
+    chunks.push(Buffer.from(chunk));
+  }
+  entriesByPath.set(entry.path, {
+    bytes: Buffer.concat(chunks),
+    mode: entry.mode ?? 0,
+    size: fileBytes,
   });
+  state.maxFileBytes = Math.max(state.maxFileBytes, fileBytes);
 }
 
 async function readTrustedArchiveFile(archivePath, limits, signal, testHooks) {
@@ -241,51 +228,51 @@ async function readTrustedArchiveFile(archivePath, limits, signal, testHooks) {
   }
 }
 
+async function inflateArchive(compressedBytes, limits, state, signal) {
+  const chunks = [];
+  await pipeline(
+    Readable.from([compressedBytes], { signal }),
+    createGunzip(),
+    countInflatedBytes(limits, state),
+    new Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(chunk);
+        callback();
+      },
+    }),
+    { signal },
+  );
+  return Buffer.concat(chunks);
+}
+
+// The tar reader detects and inflates gzip and zstd data by itself, which would bypass the
+// inflated-size budget enforced above. Only a plain tar stream is admitted after inflation.
+function rejectNestedCompression(inflated) {
+  const gzip = inflated[0] === 0x1f && inflated[1] === 0x8b;
+  const zstd =
+    inflated[0] === 0x28 && inflated[1] === 0xb5 && inflated[2] === 0x2f && inflated[3] === 0xfd;
+  if (gzip || zstd) blocked("archive contains a nested compressed archive");
+}
+
 async function parseArchive(compressedBytes, limits, signal) {
   const state = { entries: 0, inflatedBytes: 0, maxFileBytes: 0, seenPaths: new Set() };
   const entriesByPath = new Map();
   const impliedDirectories = new Set();
   const explicitDirectories = new Set();
-  const pendingEntries = [];
-  let firstEntryError;
-  const parser = listTar({
-    gzip: false,
-    strict: true,
-    onentry(entry) {
-      try {
-        pendingEntries.push(
-          collectEntry(
-            entry,
-            limits,
-            state,
-            entriesByPath,
-            impliedDirectories,
-            explicitDirectories,
-          ),
-        );
-      } catch (error) {
-        firstEntryError ??= error;
-        entry.resume();
-      }
-    },
-  });
-  const abort = () => {
-    parser.abort(signal.reason);
-  };
-  signal.addEventListener("abort", abort, { once: true });
-  try {
-    await pipeline(
-      Readable.from([compressedBytes], { signal }),
-      createGunzip(),
-      countInflatedBytes(limits, state),
-      parser,
-      { signal },
+  const inflated = await inflateArchive(compressedBytes, limits, state, signal);
+  rejectNestedCompression(inflated);
+  for await (const entry of tarEntries(inflated, { strict: true })) {
+    checkpoint(signal);
+    await collectEntry(
+      entry,
+      limits,
+      state,
+      entriesByPath,
+      impliedDirectories,
+      explicitDirectories,
     );
-    if (firstEntryError) throw firstEntryError;
-    await Promise.all(pendingEntries);
-  } finally {
-    signal.removeEventListener("abort", abort);
   }
+  checkpoint(signal);
   return { entriesByPath, impliedDirectories, explicitDirectories, state };
 }
 
