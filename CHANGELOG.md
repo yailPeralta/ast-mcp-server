@@ -8,6 +8,8 @@ Incompatible changes to a documented contract are listed under `### Breaking` in
 
 ## [Unreleased]
 
+## [0.21.1] — not yet published (2026-12-02)
+
 ### Fixed
 
 - `ast-tool upgrade` and `upgrade --check` now prove a global npm install whose prefix contains a UUID-like path segment. npm 11 and later print those segments as `***` in `npm root --global` and `npm prefix --global`, with no option to turn it off, so the redacted path did not exist and the check failed with `UPGRADE_PROVENANCE_UNSUPPORTED`. A redacted path is now accepted only when it equals npm's redaction of the running package's own location, and the existing existence and canonical ownership checks still apply. When it does not match, the error says npm hid part of its global path and the continuation names `npm install --global ast-mcp-server@latest` instead of the generic one. Paths without redaction behave as before (#543).
