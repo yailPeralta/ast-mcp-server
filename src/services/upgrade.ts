@@ -144,7 +144,30 @@ interface Proof {
   executable: string;
   args: string[];
 }
-async function proveNpm(runtime: UpgradeRuntime, packageRoot: string): Promise<Proof | undefined> {
+
+const NPM_REDACTION = "***";
+const NPM_REDACTED_CONTINUATION =
+  "If this is a global npm install, upgrade it with: npm install --global ast-mcp-server@latest; otherwise upgrade it through whoever manages it.";
+/** Mirrors @npmcli/redact, which npm >= 11 applies to everything it prints (issue #543). */
+function redactLikeNpm(value: string): string {
+  return value
+    .replace(/\b(npms?_)[a-zA-Z0-9]{36,48}\b/gi, `npm_${NPM_REDACTION}`)
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, NPM_REDACTION);
+}
+/**
+ * npm prints redacted paths with no opt-out, and its other channels resolve `node` through
+ * PATH. A redacted path is accepted only as the redaction of the install's own location; the
+ * existence and canonical ownership checks below still apply to the result.
+ */
+function unredact(printed: string, candidate: string): string | undefined {
+  if (!printed.includes(NPM_REDACTION)) return printed;
+  return redactLikeNpm(candidate) === printed ? candidate : undefined;
+}
+
+async function proveNpm(
+  runtime: UpgradeRuntime,
+  packageRoot: string,
+): Promise<Proof | "redacted" | undefined> {
   if (!runtime.npmCliExecutable) return;
   const p = paths(runtime.platform);
   try {
@@ -161,11 +184,18 @@ async function proveNpm(runtime: UpgradeRuntime, packageRoot: string): Promise<P
       runtime.run(runtime.nodeExecutable, [npmCli, "root", "--global"]),
       runtime.run(runtime.nodeExecutable, [npmCli, "prefix", "--global"]),
     ]);
-    const lexicalRoot = p.resolve(rootText.trim());
+    const candidateRoot = p.dirname(packageRoot);
+    const printedRoot = unredact(rootText.trim(), candidateRoot);
+    const printedPrefix = unredact(
+      prefixText.trim(),
+      runtime.platform === "win32" ? p.dirname(candidateRoot) : p.dirname(p.dirname(candidateRoot)),
+    );
+    if (printedRoot === undefined || printedPrefix === undefined) return "redacted";
+    const lexicalRoot = p.resolve(printedRoot);
     const lexicalPackage = p.join(lexicalRoot, PACKAGE);
-    if (!p.isAbsolute(rootText.trim()) || !(await runtime.directDirectory(lexicalPackage))) return;
+    if (!p.isAbsolute(printedRoot) || !(await runtime.directDirectory(lexicalPackage))) return;
     const root = await canonical(runtime, lexicalRoot);
-    const prefix = await canonical(runtime, prefixText.trim());
+    const prefix = await canonical(runtime, printedPrefix);
     const expectedRoot = await canonical(
       runtime,
       runtime.platform === "win32"
@@ -246,9 +276,15 @@ export async function planUpgrade(runtime: UpgradeRuntime): Promise<UpgradePlan>
   ) {
     fail("UPGRADE_PROVENANCE_UNSUPPORTED", "The running CLI does not belong to this package.");
   }
-  const proofs = (await Promise.all([proveNpm(runtime, root), proveVolta(runtime)])).filter(
-    (proof): proof is Proof => proof !== undefined,
-  );
+  const [npm, volta] = await Promise.all([proveNpm(runtime, root), proveVolta(runtime)]);
+  const proofs = [npm, volta].filter((proof): proof is Proof => typeof proof === "object");
+  if (proofs.length === 0 && npm === "redacted") {
+    throw new UpgradeError(
+      "UPGRADE_PROVENANCE_UNSUPPORTED",
+      "npm hid part of its global path, so package ownership could not be proven.",
+      NPM_REDACTED_CONTINUATION,
+    );
+  }
   if (proofs.length !== 1)
     fail("UPGRADE_PROVENANCE_UNSUPPORTED", "Package ownership is ambiguous or unsupported.");
   const proof = proofs[0]!;
