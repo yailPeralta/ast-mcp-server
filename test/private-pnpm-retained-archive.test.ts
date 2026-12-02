@@ -134,6 +134,21 @@ describe("retained pnpm archive proof", () => {
     ).rejects.toThrow(/unsupported entry type/u);
   });
 
+  it("rejects a nested compressed archive instead of letting the tar reader inflate it", async () => {
+    const fixture = await admittedFixture({ "package/bin/pnpm.cjs": "safe\n" });
+    const nestedPath = path.join(fixture.root, "nested.tgz");
+    const nestedBytes = gzipSync(await readFile(fixture.archivePath));
+    await writeFile(nestedPath, nestedBytes);
+    await chmod(nestedPath, 0o644);
+    await expect(
+      proveRetainedPnpmArchive({
+        archivePath: nestedPath,
+        extractedRoot: fixture.extractedRoot,
+        expectedSha512Hex: createHash("sha512").update(nestedBytes).digest("hex"),
+      }),
+    ).rejects.toThrow(/nested compressed archive/u);
+  });
+
   it("rejects archive path aliases before hashing bytes from a single owned file handle", async () => {
     const fixture = await admittedFixture({ "package/bin/pnpm.cjs": "safe\n" });
     const archiveAlias = path.join(fixture.root, "archive-alias.tgz");
