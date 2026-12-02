@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   classifyHunk,
@@ -214,5 +215,39 @@ describe("classifyHunk", () => {
     const t = mk("<p> a </p>\n", "<p>a</p>\n");
     expect(cls(t, "template").classification).toBe("needs_judgment");
     expect(cls(t, "other").classification).toBe("needs_judgment");
+  });
+});
+
+describe("parseConflicts on real git output", () => {
+  const golden = (name: string) =>
+    readFileSync(new URL(`./fixtures/conflicts/${name}/file.txt`, import.meta.url), "utf8");
+
+  it.each(["merge", "rebase", "cherry-pick", "revert", "crlf", "marker-size-9", "zdiff3"])(
+    "finds exactly one hunk in the %s golden",
+    (name) => {
+      const text = golden(name);
+      const hunks = hunksOf(text);
+      expect(hunks).toHaveLength(1);
+      expect(text.slice(hunks[0]!.start, hunks[0]!.end).endsWith(hunks[0]!.eol)).toBe(true);
+    },
+  );
+
+  it("reports style, size and EOL per scenario, with zdiff3 as diff3", () => {
+    const meta = (name: string) => {
+      const h = hunksOf(golden(name))[0]!;
+      return [h.style, h.markerSize, h.eol];
+    };
+    expect(meta("merge")).toEqual(["merge", 7, "\n"]);
+    expect(meta("revert")).toEqual(["diff3", 7, "\n"]);
+    expect(meta("crlf")).toEqual(["diff3", 7, "\r\n"]);
+    expect(meta("marker-size-9")).toEqual(["diff3", 9, "\n"]);
+    expect(meta("zdiff3")).toEqual(["diff3", 7, "\n"]);
+  });
+
+  it("keeps hoisted zdiff3 lines outside the hunk bounds", () => {
+    const text = golden("zdiff3");
+    const [h] = hunksOf(text);
+    expect(text.slice(0, h!.start)).toBe("top\ncontext\n");
+    expect(text.slice(h!.end)).toBe("tail\nend\n");
   });
 });

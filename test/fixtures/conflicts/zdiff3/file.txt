@@ -1,0 +1,11 @@
+top
+context
+<<<<<<< HEAD
+ours
+||||||| 28bd4d1
+base
+=======
+theirs
+>>>>>>> other
+tail
+end
