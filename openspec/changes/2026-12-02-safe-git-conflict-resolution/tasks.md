@@ -92,11 +92,11 @@ Start: 1a. End: `readRepositoryState` and `collectConflictInventory` tested on t
 
 ### Unit 2b: inventory
 
-- [ ] 2.4 RED `test/git-conflict-inventory.test.ts` classes: `.ts/.tsx` typescript, template in `listTemplateFiles`, other `.json`, lockfile names, generated paths, tsconfig chain `project_config`, YAML/MD/`requirements.txt`/`README.sh` `unsupported` (one test per class), binary with opener prefix listed and content withheld, binary without prefix skipped, non-UTF-8 `non_utf8`, malformed with `{line, reason}`; every `resolvable:false` has a `hint`.
-- [ ] 2.5 RED outside cases: ts outside program `outside_program`, template outside evidence (including incoming-only `templateUrl`) `outside_template_evidence`, load failure gives `project_unavailable` while JSON and inventory-only classes are unaffected.
-- [ ] 2.6 RED bounds: >50 000 entries or >4 MiB files set `scan.truncated` with reason; symlinks, `.git`, `node_modules`, `.yarn` skipped; `inventory_hash` stable and drift-sensitive; flattened `(file, line)` pagination.
-- [ ] 2.7 GREEN create `src/services/git-conflict-inventory.ts` (bounded walk, first-match class rules, hashing).
-- [ ] 2.8 REFACTOR; assert no subprocess spawned and workspace bytes unchanged. Verify, commit `feat(conflicts): add git state and conflict inventory adapters`, open PR 1b.
+- [x] 2.4 RED `test/git-conflict-inventory.test.ts` classes: `.ts/.tsx` typescript, template in `listTemplateFiles`, other `.json`, lockfile names, generated paths, tsconfig chain `project_config`, YAML/MD/`requirements.txt`/`README.sh` `unsupported` (one test per class), binary with opener prefix listed and content withheld, binary without prefix skipped, non-UTF-8 `non_utf8`, malformed with `{line, reason}`; every `resolvable:false` has a `hint`.
+- [x] 2.5 RED outside cases: ts outside program `outside_program`, template outside evidence (including incoming-only `templateUrl`) `outside_template_evidence`, load failure gives `project_unavailable` while JSON and inventory-only classes are unaffected.
+- [x] 2.6 RED bounds: >50 000 entries or >4 MiB files set `scan.truncated` with reason; symlinks, `.git`, `node_modules`, `.yarn` skipped; `inventory_hash` stable and drift-sensitive; flattened `(file, line)` pagination.
+- [x] 2.7 GREEN create `src/services/git-conflict-inventory.ts` (bounded walk, first-match class rules, hashing).
+- [x] 2.8 REFACTOR; assert no subprocess spawned and workspace bytes unchanged. Verify, commit `feat(conflicts): add git state and conflict inventory adapters`, open PR 1b.
 
 ## PR 1c: `ast_get_conflicts` (~580, base 1b)
 
