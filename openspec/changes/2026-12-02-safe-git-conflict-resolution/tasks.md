@@ -86,9 +86,9 @@ Start: 1a. End: `readRepositoryState` and `collectConflictInventory` tested on t
 
 ### Unit 2: `.git` state
 
-- [ ] 2.1 RED `test/git-conflict-state.test.ts` on synthesized `.git` trees: each of merge, rebase (`rebase-merge/`), rebase (`rebase-apply/rebasing`), am (`applying`), cherry_pick, revert with role meanings; several state files give `ambiguous` + `unverified`; `rebase-apply/` without `rebasing`/`applying` is `ambiguous`; none gives `none_detected`.
-- [ ] 2.2 RED discovery: walk up from nested project root; `.git` file with relative and absolute `gitdir:` followed once; missing `.git` gives `no_repository`; state files capped at 4 KiB; `.git/index` never opened (spy on fs).
-- [ ] 2.3 GREEN create `src/services/git-conflict-state.ts` (`RepositoryOperation`, roles, fixed names only).
+- [x] 2.1 RED `test/git-conflict-state.test.ts` on synthesized `.git` trees: each of merge, rebase (`rebase-merge/`), rebase (`rebase-apply/rebasing`), am (`applying`), cherry_pick, revert with role meanings; several state files give `ambiguous` + `unverified`; `rebase-apply/` without `rebasing`/`applying` is `ambiguous`; none gives `none_detected`.
+- [x] 2.2 RED discovery: walk up from nested project root; `.git` file with relative and absolute `gitdir:` followed once; missing `.git` gives `no_repository`; state files capped at 4 KiB; `.git/index` never opened (spy on fs).
+- [x] 2.3 GREEN create `src/services/git-conflict-state.ts` (`RepositoryOperation`, roles, fixed names only).
 
 ### Unit 2b: inventory
 
