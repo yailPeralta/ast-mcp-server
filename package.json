@@ -94,6 +94,7 @@
     "benchmark:formats": "yarn build && node scripts/benchmark-formats.mjs",
     "benchmark:explore-templates": "yarn build && node scripts/benchmark-explore-templates.mjs",
     "benchmark:shapes": "yarn build && node scripts/benchmark-result-shapes.mjs",
+    "benchmark:conflicts": "yarn build && node scripts/benchmark-conflicts.mjs",
     "benchmark:agent-workflows": "yarn build && node scripts/benchmark-agent-workflows.mjs",
     "benchmark:index-storage": "yarn build && node scripts/benchmark-index-storage.mjs",
     "benchmark:index-integration": "yarn build && node scripts/benchmark-symbol-index-integration.mjs",
