@@ -62,8 +62,11 @@ const PUBLIC_PACKAGE_SHASUM = "166f95121a72f0b03c325cef586a211cd9107a24";
 // prettier-ignore
 const PINNED_GUI_IDENTITY = Object.freeze({ webPackageSha256: "d73d37377783372f27971b0518b62c9cd1cbf03177e5ac402bb2c4fe1f42a3ec", webEntrypointSha256: "069851c0c35055baa63fbd8bca9b833f1d05a4e96613c618ff1ff0c0595c7db0", playwrightVersion: "1.61.1", playwrightPackageSha256: "6b840268612656f0639fb7d68782e8353bdf11518589d30ddf66f283c2670ed5", playwrightSourceSha256: "a0f5715ea22354f922791a9c53dc012d5d5c067ff9cc4cd35ffb7cd272071a9f", browserManifestSha256: "ee39bc924bc3d1bd895626c2910f1292d109bbfeeb5abd113acb45e1951cc942", chromiumRevision: "1228", chromiumVersion: "149.0.7827.55", chromiumSha256: "2d18db9d8608b052b6a552ee00ec1e830f93692e928b65ecc67d693bd33fe801" });
 // prettier-ignore
-const PINNED_H05_PROFILE_SHA256 = Object.freeze({ native: "80d080cc7d9033fe11224626a88187e31503ab3c0037fc034544269364387cc4", web: "08c1554c39c20fba913771fa922b52c096691efd367d7394f32640dce1464eba", nativeTempRoots: 1, webTempRoots: 2 });
+const PINNED_H05_PROFILE_SHA256 = Object.freeze({ native: "61571d3c4bf8db7ef035e129b98d168f0fbedd9e373f720e4e6e0d1104d07b2e", web: "c5bcadfff831da5e3c6e98371f494b6f20dd931f8865b09aff4bfce18f0e4c24", nativeTempRoots: 1, webTempRoots: 2 });
 const AST_TOOL_PREFIX = "mcp__ast__";
+// Tools added after the public baseline: compared as additions, never as drift. Remove an entry
+// once the public baseline contains it (the stale check below fails until then).
+const ADDED_TOOLS = Object.freeze(["ast_get_conflicts"]);
 const H01_TOOL_NAME = "mcp__ast__ast_get_project_status";
 // prettier-ignore
 const H03_COMPRESSED_BUDGET = validateTimeoutBudget({ queueWaitMs: 100, executionDeadlineMs: 1000, marginMs: 100, outerToolCallMs: 1500 });
@@ -641,7 +644,7 @@ export default function apply(ctx) {
   const root = process.env.AST_PROBE_PROJECT_ROOT, control = process.env.AST_H05_CONTROL_DIRECTORY;
   const nonce = process.env.AST_H05_NONCE, ownerToken = process.env.AST_H05_OWNER_TOKEN;
   const patchPath = process.env.AST_H05_PATCH_PATH, enablePatch = Buffer.from(process.env.AST_H05_ENABLE_PATCH, "base64").toString();
-  const marker = { scenario: "native-session-cancel/hmr-15-0-15/shutdown", error: null };
+  const marker = { scenario: "native-session-cancel/hmr-16-0-16/shutdown", error: null };
   const events = () => { try { return readFileSync(path.join(control, "events.jsonl"), "utf8").trim().split("\\n").filter(Boolean).map(JSON.parse); } catch { return []; } };
   const astSchemas = () => ctx.tools.schemas().filter((tool) => tool.name.startsWith("mcp__ast__")).sort((a, b) => a.name.localeCompare(b.name));
   const fail = (message) => { throw new Error(message); };
@@ -692,7 +695,7 @@ export default function apply(ctx) {
   async function run() {
     await ctx.loader.await();
     const baselineSchemas = astSchemas();
-    if (baselineSchemas.length !== 15 || new Set(baselineSchemas.map((tool) => tool.name)).size !== 15) fail("baseline catalog is not unique guarded-15"); catalogHistory.length = 0;
+    if (baselineSchemas.length !== 16 || new Set(baselineSchemas.map((tool) => tool.name)).size !== 16) fail("baseline catalog is not unique guarded-16"); catalogHistory.length = 0;
     const handle = await createSession("h05-native-cancel"), stopCancelBridge = captureBridge(handle), cancelExpected = Object.freeze({ callId: "mock-call-1", correlationId: "00000000-0000-4000-8000-000000000001", fixtureId: "user-cancel", generation: 1, ownerToken });
     const cancelCommand = writeCommand(cancelExpected.callId, cancelExpected.fixtureId, "hold", cancelExpected.correlationId); prompt(handle);
     await waitEvent((event) => event.callId === cancelExpected.callId && event.phase === "started"); handle.agent.cancel({ kind: "user" }); await handle.agent.whenIdle();
@@ -709,9 +712,9 @@ export default function apply(ctx) {
     if (retireSettled.isError !== true || oldOwnerPids.length === 0 || ownerPids().length !== 0) fail("old producer or owner did not actively settle at retirement");
     const stale = await execute("h05-stale"); if (stale.isError !== true || stale.error?.info?.code !== "UNKNOWN_TOOL") fail("stale invocation was not UNKNOWN_TOOL");
 
-    const reconnected = awaitCatalog(15); refreshPatch(enablePatch); const freshSchemas = await reconnected, freshOwnerPids = ownerPids();
-    if (freshSchemas.length !== 15 || new Set(freshSchemas.map((tool) => tool.name)).size !== 15 || JSON.stringify(freshSchemas) !== JSON.stringify(baselineSchemas) || freshOwnerPids.length === 0 || freshOwnerPids.some((pid) => oldOwnerPids.includes(pid))) fail("fresh generation did not publish one unique schema-identical catalog");
-    writeCommand("h05-fresh", "fresh", "pass", "00000000-0000-4000-8000-000000000003"); if ((await execute("h05-fresh")).isError === true || native.filter((row) => row.exec.callId === "h05-fresh").length !== 1 || catalogHistory.some((catalog) => new Set(catalog).size !== catalog.length) || catalogHistory.filter((catalog, index) => catalog.length === 0 && catalogHistory[index - 1]?.length !== 0).length !== 1 || catalogHistory.filter((catalog, index) => catalog.length === 15 && catalogHistory[index - 1]?.length !== 15).length !== 1) fail("fresh generation duplicated or re-registered lifecycle surfaces");
+    const reconnected = awaitCatalog(16); refreshPatch(enablePatch); const freshSchemas = await reconnected, freshOwnerPids = ownerPids();
+    if (freshSchemas.length !== 16 || new Set(freshSchemas.map((tool) => tool.name)).size !== 16 || JSON.stringify(freshSchemas) !== JSON.stringify(baselineSchemas) || freshOwnerPids.length === 0 || freshOwnerPids.some((pid) => oldOwnerPids.includes(pid))) fail("fresh generation did not publish one unique schema-identical catalog");
+    writeCommand("h05-fresh", "fresh", "pass", "00000000-0000-4000-8000-000000000003"); if ((await execute("h05-fresh")).isError === true || native.filter((row) => row.exec.callId === "h05-fresh").length !== 1 || catalogHistory.some((catalog) => new Set(catalog).size !== catalog.length) || catalogHistory.filter((catalog, index) => catalog.length === 0 && catalogHistory[index - 1]?.length !== 0).length !== 1 || catalogHistory.filter((catalog, index) => catalog.length === 16 && catalogHistory[index - 1]?.length !== 16).length !== 1) fail("fresh generation duplicated or re-registered lifecycle surfaces");
     assertNoRetiredEffects(retireHandle, readNative); stopRetireNative(); await retireHandle.dispose();
 
     shutdownHandle = await createSession("h05-native-shutdown"); shutdownExpected = Object.freeze({ callId: "mock-call-1", correlationId: "00000000-0000-4000-8000-000000000006", fixtureId: "shutdown", generation: 1, ownerToken });
@@ -990,7 +993,12 @@ async function runNativeAgentJourney({
       .filter((tool) => tool?.function?.name?.startsWith("mcp__ast__"))
       .sort((left, right) => left.function.name.localeCompare(right.function.name));
     const astNames = astTools.map((tool) => tool.function.name);
-    assert(astNames.length === 15, `${label} model catalog exposed ${astNames.length} AST tools`);
+    // The published package predates the new optional tool, so only the candidate exposes 16.
+    const expectedAstTools = label === "public" ? 15 : 16;
+    assert(
+      astNames.length === expectedAstTools,
+      `${label} model catalog exposed ${astNames.length} AST tools`,
+    );
     assert(
       !astNames.includes("mcp__ast__ast_apply_operation"),
       `${label} model catalog exposed apply`,
@@ -1103,7 +1111,9 @@ async function runNativeAgentJourney({
       model: classifyText(modelText),
       durable: classifyText(durableText),
       replay: classifyText(replay.text),
-      scopedCatalogSha256: hashJson(astNames),
+      scopedCatalogSha256: hashJson(
+        astNames.filter((name) => !ADDED_TOOLS.includes(name.slice(AST_TOOL_PREFIX.length))),
+      ),
       schemaEvidence: {
         catalogSha256: hashJson(astTools),
         unaffectedSha256: hashJson(
@@ -1335,8 +1345,8 @@ try {
   for (const guardValue of [undefined, "deny", "bogus-value"]) {
     const names = await listTools(guardValue);
     assert(
-      names.length === 15,
-      `guard ${String(guardValue)}: expected 15 tools, got ${names.length}`,
+      names.length === 16,
+      `guard ${String(guardValue)}: expected 16 tools, got ${names.length}`,
     );
     assert(
       !names.includes("ast_apply_operation"),
@@ -1344,7 +1354,7 @@ try {
     );
   }
   const allowed = await listTools("allow");
-  assert(allowed.length === 16, `guard allow: expected 16 tools, got ${allowed.length}`);
+  assert(allowed.length === 17, `guard allow: expected 17 tools, got ${allowed.length}`);
   assert(
     allowed.includes("ast_apply_operation"),
     "guard allow: ast_apply_operation must be present",
@@ -1448,7 +1458,7 @@ try {
     const supervisedNames = (await supervisedClient.listTools()).tools
       .map((tool) => tool.name)
       .sort();
-    assert(supervisedNames.length === 15, "supervised deny guard did not preserve 15 tools");
+    assert(supervisedNames.length === 16, "supervised deny guard did not preserve 16 tools");
     assert(
       !supervisedNames.includes("ast_apply_operation"),
       "supervised deny guard exposed ast_apply_operation",
@@ -1545,8 +1555,8 @@ try {
   const probe = await bootWithProbe(cliBin, nodeBin, dshEnvironment, fixtureProject, dshHome);
   const astNames = (probe.discovered ?? []).filter((name) => name.startsWith("mcp__ast__"));
   assert(
-    astNames.length === 15,
-    `harness discovered ${astNames.length} mcp__ast__ tools, expected 15`,
+    astNames.length === 16,
+    `harness discovered ${astNames.length} mcp__ast__ tools, expected 16`,
   );
   assert(
     probe.applyAbsent === true,
@@ -1853,7 +1863,7 @@ try {
   }
   await assertNoTransientResidue(temporaryRoot);
   assert(h05.error === null, `H-05 exact-host probe failed: ${h05.error ?? "unknown"}`);
-  assert(isDeepStrictEqual(h05.catalogs, [15, 0, 15]), "H-05 catalog sequence diverged");
+  assert(isDeepStrictEqual(h05.catalogs, [16, 0, 16]), "H-05 catalog sequence diverged");
   const h05TransportRows = Object.entries(h05.transport ?? {});
   // prettier-ignore
   assert(h05.astTerminal?.code === "REQUEST_CANCELLED" && h05.astTerminal.ownerObserved === true && h05.shutdownTerminal?.code === "REQUEST_CANCELLED" && h05.transport?.bridgeAbort?.acknowledged === true && h05.transport.bridgeAbort.surface === "transport" && h05.transport.bridgeTool?.acknowledged === true && isDeepStrictEqual(h05TransportRows.map(([name]) => name).sort(), ["bridgeAbort", "bridgeTool", "durable", "native"]) && h05TransportRows.every(([, evidence]) => evidence.surface === "transport" && evidence.callId === h05.astTerminal.callId && evidence.bytes > 0 && evidence.bytes <= 4096 && /^[A-Z][A-Z0-9_-]{0,63}$/u.test(evidence.code) && evidence.authoritativeAstTerminal === false) && h05.transport.native?.callId === h05.transport.durable?.callId && h05.transport.native.astCorrelationId === h05.astTerminal.correlationId && h05.transport.durable.astCorrelationId === h05.astTerminal.correlationId && !["ABORTED", "ABORTED_BEFORE_DISPATCH", "OPERATION_DEADLINE_EXCEEDED"].includes(h05.astTerminal.code) && isDeepStrictEqual(h05.agentAbortReason, { kind: "aborted", reason: { kind: "user" } }), "H-05 cancellation ownership diverged");
@@ -1903,7 +1913,7 @@ try {
       blocked("authenticated Web launch URL");
     await waitForJsonLine(
       path.join(h05Control, "gui-events.jsonl"),
-      (event) => event.id === "ready" && event.count === 15,
+      (event) => event.id === "ready" && event.count === 16,
     );
     browser = await playwright.chromium.launch({ executablePath: chromiumPath, headless: true });
     context = await browser.newContext({ locale: "en-US" });
@@ -2016,7 +2026,7 @@ try {
         .filter((name) => name.startsWith("mcp__ast__"))
         .sort();
       if (
-        renderedAstNames.length !== [15, 0, 15][index] ||
+        renderedAstNames.length !== [16, 0, 16][index] ||
         new Set(renderedAstNames).size !== renderedAstNames.length
       )
         blocked("rendered Trajectory Tools rows");
@@ -2043,7 +2053,7 @@ try {
     await renderCatalog(0, "Initial System Prompt");
     for (const [id, count, patch, label] of [
       ["removed", 0, `${nativeModePatch}- id: mcp-ast\n  disabled: true\n`, "Tools Updated"],
-      ["reconnected", 15, webPatch, "Tools Updated"],
+      ["reconnected", 16, webPatch, "Tools Updated"],
     ]) {
       await writeFile(
         path.join(h05Control, "gui-command.json"),
@@ -2066,7 +2076,7 @@ try {
         ) &&
         isDeepStrictEqual(
           renderedGuiEvidence.map((row) => row.renderedAstNames.length),
-          [15, 0, 15],
+          [16, 0, 16],
         ),
       "rendered GUI request/header identity or catalog sequence diverged",
     );
@@ -2121,9 +2131,22 @@ try {
       "utf8",
     ),
   );
+  assert(
+    ADDED_TOOLS.every(
+      (name) =>
+        !Object.hasOwn(publicBaseline.toolContracts, name) &&
+        Object.hasOwn(correctedCandidate.toolContracts, name) &&
+        correctedCandidate.toolContracts[name].parameters?.additionalProperties !== true,
+    ),
+    "added tools must be absent from the public baseline, present in the candidate, and strict",
+  );
   const contractComparison = compareToolContracts({
     publicTools: publicBaseline.toolContracts,
-    candidateTools: correctedCandidate.toolContracts,
+    candidateTools: Object.fromEntries(
+      Object.entries(correctedCandidate.toolContracts).filter(
+        ([name]) => !ADDED_TOOLS.includes(name),
+      ),
+    ),
     declared: declaredContracts,
     baselineVersion: PUBLIC_BASELINE_VERSION,
   });

@@ -163,6 +163,7 @@ const EXPECTED_TOOL_NAMES = Object.freeze([
   "ast_find_test_candidates",
   "ast_get_diagnostics",
   "ast_get_file",
+  "ast_get_conflicts",
   "ast_rename_symbol",
   "ast_replace_symbol_body",
   "ast_scaffold_class",
@@ -170,7 +171,7 @@ const EXPECTED_TOOL_NAMES = Object.freeze([
   "ast_apply_operation",
 ]);
 const EXPECTED_TOOLS_LIST_SHA256 =
-  "46b461500aafd5b352f3e32e3bdbaf4188c62a2e40e25a6add6a54b161f3d854";
+  "ba9a703c6b0f087dcd05004799953f7e1507952a548ded0cbb6d24186ed41a36";
 
 function fail(message) {
   throw new Error(message);

@@ -13,6 +13,7 @@ const EXPECTED_NAMES = [
   "ast_find_test_candidates",
   "ast_get_diagnostics",
   "ast_get_file",
+  "ast_get_conflicts",
   "ast_rename_symbol",
   "ast_replace_symbol_body",
   "ast_scaffold_class",
@@ -44,6 +45,7 @@ describe("tool capability catalog", () => {
         "ast_find_references",
         "ast_find_test_candidates",
         "ast_get_diagnostics",
+        "ast_get_conflicts",
       ],
       prepare: ["ast_rename_symbol", "ast_replace_symbol_body", "ast_scaffold_class"],
       excluded: [
@@ -59,6 +61,7 @@ describe("tool capability catalog", () => {
       "ast_explore",
       "ast_get_impact",
       "ast_get_file",
+      "ast_get_conflicts",
     ]);
     expect(toolCatalog.directToon).toEqual([
       "ast_search_symbols",

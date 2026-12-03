@@ -218,7 +218,7 @@ describe("pinned Harness smoke contract", () => {
     expect(source).toContain("formatProcessSurvivors(tree.survivors)");
     expect(source).not.toContain("ownedPids.every((pid) => !pidExists(pid))");
     expect(source).toContain('rejected.error?.info?.code === "UNKNOWN_TOOL"');
-    expect(source).toContain("supervisedNames.length === 15");
+    expect(source).toContain("supervisedNames.length === 16");
     expect(source).toContain("await rm(temporaryRoot, { recursive: true, force: true })");
     expect(source).toContain("materializePinnedHarness");
     expect(source).toContain("createPrivatePnpmEnvironment");
@@ -579,7 +579,7 @@ describe("deny-by-default apply guard", () => {
 
     toolCatalog.registerAll(fakeServer, { denyApply: true });
 
-    expect(registered).toHaveLength(15);
+    expect(registered).toHaveLength(16);
     expect(registered).not.toContain("ast_apply_operation");
     expect(registered.some((name) => name.includes("h03") || name.includes("fixture"))).toBe(false);
     expect(registered).toEqual(
@@ -590,7 +590,7 @@ describe("deny-by-default apply guard", () => {
     );
   });
 
-  it("keeps the full 16-tool surface when the guard is off", () => {
+  it("keeps the full 17-tool surface when the guard is off", () => {
     const registered: string[] = [];
     const fakeServer = {
       registerTool: (name: string) => {
@@ -600,7 +600,7 @@ describe("deny-by-default apply guard", () => {
 
     toolCatalog.registerAll(fakeServer);
 
-    expect(registered).toHaveLength(16);
+    expect(registered).toHaveLength(17);
     expect(registered).toContain("ast_apply_operation");
   });
 
@@ -618,7 +618,7 @@ describe("deny-by-default apply guard", () => {
 
         toolCatalog.registerAll(fakeServer, { denyApply: false });
 
-        expect(registered).toHaveLength(15);
+        expect(registered).toHaveLength(16);
         expect(registered).not.toContain("ast_apply_operation");
         expect(registered).toEqual(expect.arrayContaining([...toolCatalog.byEffect.prepare]));
       }

@@ -8,6 +8,10 @@ Incompatible changes to a documented contract are listed under `### Breaking` in
 
 ## [Unreleased]
 
+### Added
+
+- `ast_get_conflicts`, a new optional read-only tool (also available in batch reads) that lists git conflict hunks by inspecting files and the fixed `.git` state names. It never spawns git or reads the index. Each hunk is labelled `current` then `incoming` with the repository operation, so a rebase is not read as ours/theirs, and results are paginated (20 hunks by default, with `remaining`). Coverage is always `markers_only`, so modify/delete, marker-less binary and other marker-less conflicts can be missed, and `zdiff3` hunks are reported as `diff3`. The pinned host required set is unchanged. The `tools/list` digest is re-baselined for the new tool (#572).
+
 ## [0.21.1] — published to `latest` and `next`, registry verified (2026-12-02)
 
 ### Release status

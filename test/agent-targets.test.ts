@@ -16,13 +16,14 @@ afterEach(() => {
 });
 
 describe("agent target registry", () => {
-  it("keeps compatibility at 12 required tools and four optional tools", () => {
+  it("keeps compatibility at 12 required tools and five optional tools", () => {
     expect(toolCatalog.compatibility.required).toHaveLength(12);
     expect(toolCatalog.compatibility.optional).toEqual([
       "ast_get_project_status",
       "ast_explore",
       "ast_get_impact",
       "ast_get_file",
+      "ast_get_conflicts",
     ]);
   });
 

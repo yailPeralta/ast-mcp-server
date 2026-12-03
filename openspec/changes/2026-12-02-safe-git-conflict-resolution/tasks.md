@@ -104,14 +104,14 @@ Start: 1b. End: read tool registered as `optional`, pins re-baselined, A/B measu
 
 ### Unit 3: tool and ripple
 
-- [ ] 3.1 RED `test/get-conflicts.test.ts`: clean tree (empty list, `coverage:"markers_only"`, `limitations` of three codes), missing/invalid root (`INVALID_INPUT`/`PROJECT_NOT_FOUND`), strict input rejects unknown property, defaults (limit 20, context 2, max_side_lines 40), side over 8 KiB cut with `omitted_lines`, `has_more`/`remaining`/`next_offset`, repository roles per operation.
-- [ ] 3.2 RED no side effects: workspace hash, `.git/index` bytes and state files identical after the call.
-- [ ] 3.3 GREEN create `src/tools/get_conflicts.ts` (JSON-only output, declared output schema, `additionalProperties:false`, description states zdiff3-as-diff3 and markers-only).
-- [ ] 3.4 GREEN register in `src/tools/catalog.ts` as `compatibility:"optional"`, `batch:"read"` (pinned host set in `agent-targets.ts` unchanged).
-- [ ] 3.5 RED update counts and expectations in `test/tool-catalog.test.ts`, `test/mcp.integration.test.ts`, `test/batch.test.ts`, `test/agent-targets.test.ts`, `test/declared-tool-contracts.test.ts`.
-- [ ] 3.6 GREEN re-pin `tools_list_sha256` in `test/fixtures/tool-inventory.json`, `scripts/registry-consumer-smoke.mjs`, `scripts/canary-local-mcp.mjs` (canary value from its own guard=allow run), `test/fixtures/declared-tool-contracts.json`; update `scripts/mcp-smoke.mjs`.
-- [ ] 3.7 Verify existing three prepare tools' contracts unchanged (silent-drift test). Run `yarn test:dsh-adapter`.
-- [ ] 3.8 README stub section for `ast_get_conflicts` with coverage and limitation text; no savings claim.
+- [x] 3.1 RED `test/get-conflicts.test.ts`: clean tree (empty list, `coverage:"markers_only"`, `limitations` of three codes), missing/invalid root (`INVALID_INPUT`/`PROJECT_NOT_FOUND`), strict input rejects unknown property, defaults (limit 20, context 2, max_side_lines 40), side over 8 KiB cut with `omitted_lines`, `has_more`/`remaining`/`next_offset`, repository roles per operation.
+- [x] 3.2 RED no side effects: workspace hash, `.git/index` bytes and state files identical after the call.
+- [x] 3.3 GREEN create `src/tools/get_conflicts.ts` (JSON-only output, declared output schema, `additionalProperties:false`, description states zdiff3-as-diff3 and markers-only).
+- [x] 3.4 GREEN register in `src/tools/catalog.ts` as `compatibility:"optional"`, `batch:"read"` (pinned host set in `agent-targets.ts` unchanged).
+- [x] 3.5 RED update counts and expectations in `test/tool-catalog.test.ts`, `test/mcp.integration.test.ts`, `test/batch.test.ts`, `test/agent-targets.test.ts`, `test/declared-tool-contracts.test.ts`.
+- [x] 3.6 GREEN re-pin `tools_list_sha256` in `test/fixtures/tool-inventory.json`, `scripts/registry-consumer-smoke.mjs`, `scripts/canary-local-mcp.mjs` (canary value from its own guard=allow run), `test/fixtures/declared-tool-contracts.json`; update `scripts/mcp-smoke.mjs`.
+- [x] 3.7 Verify existing three prepare tools' contracts unchanged (silent-drift test). Run `yarn test:dsh-adapter`.
+- [x] 3.8 README stub section for `ast_get_conflicts` with coverage and limitation text; no savings claim.
 
 ### Unit 3b: token-savings A/B
 

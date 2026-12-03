@@ -34,6 +34,7 @@ This MCP server gives the agent structural code tools in addition to generic fil
 | Find usages across the project | `ast_find_references`      | Compiler-resolved reference locations                       |
 | Understand symbol impact       | `ast_get_impact`           | Bounded direct/transitive compiler-backed relationships     |
 | Select affected tests          | `ast_find_test_candidates` | Whole candidate proofs from incoming compiler relationships |
+| List git conflict hunks        | `ast_get_conflicts`        | Marker hunks labelled current/incoming, by file inspection  |
 | Rename a symbol everywhere     | `ast_rename_symbol`        | A reviewed project-wide rename plan                         |
 | Change one implementation      | `ast_replace_symbol_body`  | A body-only plan that preserves the declaration             |
 
@@ -48,8 +49,15 @@ Reads can start with a bounded file slice, a compact outline, or exact source on
 - Use `ast_get_symbol_source` when one declaration or implementation is the required evidence.
 - Use `ast_get_impact` when the exact symbol is known and bounded direct/transitive compiler relationships are needed. Check `coverage`, `work`, `truncation`, `incomplete`, and `proven_empty`; this is read-only evidence, not a mutation plan.
 - Use `ast_find_test_candidates` when an exact symbol should map to conservative tests. It admits only complete incoming `reference`, `import`, `export`, `extends`, `implements`, and `call` evidence, returns whole paths, and never executes tests.
+- Use `ast_get_conflicts` to list git conflict hunks during a merge, rebase, cherry-pick, revert or am. It is read-only, optional and batch-readable, and it never runs git.
 
 `snapshot_state: "fresh"` means that the returned file bytes match the synchronized compiler snapshot. The separate `freshness` object describes the project/session state and preserves causes such as source changes or watcher failure. Neither field means that the project has zero TypeScript diagnostics; use `ast_get_diagnostics` for compiler errors and warnings.
+
+#### Git conflict inventory
+
+`ast_get_conflicts` finds conflict markers by reading files and the fixed `.git` state names. It never spawns git and never reads the index. Hunks are labelled by marker position, `current` first and `incoming` second, plus the repository operation. Under a rebase, `current` is the upstream (onto) side and `incoming` is the commit being replayed. Page size defaults to 20 hunks, and a result that does not fit says how many hunks remain.
+
+Coverage is always `markers_only`. Modify/delete conflicts, binary conflicts without markers, and other conflicts without markers can be missed, so an empty list is not proof that nothing conflicts. `zdiff3` hunks are reported as style `diff3`. Lockfiles, generated files, tsconfig files, binaries and unsupported types are listed with a hint and no hunks. Resolution is a separate, later tool.
 
 ### Trust, freshness and completeness
 

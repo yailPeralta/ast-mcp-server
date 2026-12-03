@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import ts from "typescript";
+import { ts } from "ts-morph";
 
 export type ConflictChoice =
   "current" | "incoming" | "both_current_first" | "both_incoming_first" | "custom";
