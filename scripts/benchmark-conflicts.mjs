@@ -31,14 +31,43 @@ export const SCENARIOS = Object.freeze([
   "marker-size-9",
   "zdiff3",
 ]);
+/** Generated, not committed: the regime the goldens cannot show (large file, few hunks). */
+export const SYNTHETIC_SCENARIOS = Object.freeze([
+  { scenario: "synthetic-200-lines-1-hunk", lines: 200, hunks: 1 },
+  { scenario: "synthetic-1000-lines-1-hunk", lines: 1000, hunks: 1 },
+  { scenario: "synthetic-1000-lines-5-hunks", lines: 1000, hunks: 5 },
+  { scenario: "synthetic-1000-lines-20-hunks", lines: 1000, hunks: 20 },
+  { scenario: "synthetic-5000-lines-5-hunks", lines: 5000, hunks: 5 },
+]);
+const HUNK_LINES = 5;
 const ESTIMATOR = "gpt-tokenizer o200k_base";
+
+/** A TypeScript file of exactly `lines` lines with `hunks` merge-style hunks spread evenly. */
+function syntheticFile({ lines, hunks }) {
+  const filler = lines - hunks * HUNK_LINES;
+  const out = [];
+  let written = 0;
+  for (let hunk = 0; hunk <= hunks; hunk += 1) {
+    const until = Math.round((filler * (hunk + 1)) / (hunks + 1));
+    for (; written < until; written += 1) out.push(`export const value${written} = ${written};`);
+    if (hunk < hunks) {
+      out.push(
+        "<<<<<<< HEAD",
+        `export const conflict${hunk} = "current";`,
+        "=======",
+        `export const conflict${hunk} = "incoming";`,
+        ">>>>>>> feature",
+      );
+    }
+  }
+  return `${out.join("\n")}\n`;
+}
 
 const measure = (text) => ({ bytes: Buffer.byteLength(text), tokens: countTokens(text) });
 
-async function measureScenario(client, scenario) {
+async function measureScenario(client, scenario, source, file) {
   const root = await mkdtemp(path.join(os.tmpdir(), "ast-conflict-ab-"));
   try {
-    const file = await readFile(path.join(GOLDENS, scenario, "file.txt"), "utf8");
     await mkdir(path.join(root, "src"), { recursive: true });
     await writeFile(path.join(root, "tsconfig.json"), '{ "include": ["src"] }\n');
     await writeFile(path.join(root, "src/file.ts"), file);
@@ -54,7 +83,10 @@ async function measureScenario(client, scenario) {
     const tool = measure(JSON.stringify(payload));
     return {
       scenario,
+      source,
+      file_lines: file.split("\n").length - 1,
       hunks: payload.hunks.length,
+      remaining_hunks: payload.page.remaining,
       whole_file_read: whole,
       get_conflicts_payload: tool,
       token_delta_percent: Number((((whole.tokens - tool.tokens) / whole.tokens) * 100).toFixed(1)),
@@ -71,22 +103,31 @@ export async function runConflictBenchmark({ createServer, clearProjectSessions 
   await Promise.all([createServer().connect(serverTransport), client.connect(clientTransport)]);
   try {
     const rows = [];
-    for (const scenario of SCENARIOS) rows.push(await measureScenario(client, scenario));
-    return { estimator: ESTIMATOR, rows };
+    for (const scenario of SCENARIOS) {
+      const file = await readFile(path.join(GOLDENS, scenario, "file.txt"), "utf8");
+      rows.push(await measureScenario(client, scenario, "golden", file));
+    }
+    const synthetic_rows = [];
+    for (const spec of SYNTHETIC_SCENARIOS) {
+      synthetic_rows.push(
+        await measureScenario(client, spec.scenario, "synthetic", syntheticFile(spec)),
+      );
+    }
+    return { estimator: ESTIMATOR, rows, synthetic_rows };
   } finally {
     await client.close();
     clearProjectSessions();
   }
 }
 
-function toTable(report) {
+function toTable(rows) {
   const lines = [
-    "| scenario | hunks | file bytes | file tokens | payload bytes | payload tokens | token delta % |",
-    "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| scenario | lines | hunks | file bytes | file tokens | payload bytes | payload tokens | token delta % |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
   ];
-  for (const r of report.rows) {
+  for (const r of rows) {
     lines.push(
-      `| ${r.scenario} | ${r.hunks} | ${r.whole_file_read.bytes} | ${r.whole_file_read.tokens} | ${r.get_conflicts_payload.bytes} | ${r.get_conflicts_payload.tokens} | ${r.token_delta_percent} |`,
+      `| ${r.scenario} | ${r.file_lines} | ${r.hunks} | ${r.whole_file_read.bytes} | ${r.whole_file_read.tokens} | ${r.get_conflicts_payload.bytes} | ${r.get_conflicts_payload.tokens} | ${r.token_delta_percent} |`,
     );
   }
   return lines.join("\n");
@@ -102,7 +143,9 @@ async function main() {
       path.resolve(process.argv[jsonIndex + 1]),
       `${JSON.stringify(report, null, 2)}\n`,
     );
-  process.stdout.write(`Estimator: ${report.estimator}\n${toTable(report)}\n`);
+  process.stdout.write(
+    `Estimator: ${report.estimator}\n\nGoldens\n${toTable(report.rows)}\n\nSynthetic\n${toTable(report.synthetic_rows)}\n`,
+  );
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
