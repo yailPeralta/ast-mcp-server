@@ -1,0 +1,2 @@
+# Generated git conflict goldens: keep bytes exact and do not flag their markers or CRLF.
+test/fixtures/conflicts/** -text conflict-marker-size=64 -whitespace

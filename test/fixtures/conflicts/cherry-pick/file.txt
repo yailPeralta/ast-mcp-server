@@ -1,0 +1,13 @@
+line 1
+line 2
+line 3
+<<<<<<< HEAD
+ours
+||||||| parent of a5e935f (theirs)
+base
+=======
+theirs
+>>>>>>> a5e935f (theirs)
+line 5
+line 6
+line 7
