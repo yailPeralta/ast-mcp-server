@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants, lstatSync, realpathSync } from "node:fs";
+import { constants, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { open, readFile, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { createTwoFilesPatch } from "diff";
@@ -377,6 +377,11 @@ export interface AuxiliaryEdit {
 export interface PlanMutation {
   readonly referenceCount: number;
   readonly auxiliaryEdits?: readonly AuxiliaryEdit[];
+  /**
+   * Absolute paths of external templates to type-check even though no rename edits them, such as
+   * the templates owned by an edited component. A non-empty scope runs the check for any kind.
+   */
+  readonly templateScope?: readonly string[];
 }
 
 function compareFiles(left: { file: string }, right: { file: string }): number {
@@ -455,12 +460,12 @@ async function planAuxiliaryFiles(
 function templateCheckInput(
   tsConfigFilePath: string,
   files: readonly PlannedFileInternal[],
-  auxiliaryFiles: readonly PlannedFileInternal[],
+  templates: readonly string[],
 ) {
   const base = path.dirname(tsConfigFilePath);
   return {
     tsConfigFilePath,
-    templates: auxiliaryFiles.map((file) => file.absolutePath),
+    templates,
     overlay: files.map((file) => ({ absolutePath: file.absolutePath, text: file.updatedText })),
     changes: files.map((file) => ({
       file: path.relative(base, file.absolutePath),
@@ -470,9 +475,42 @@ function templateCheckInput(
   };
 }
 
+/** The templates a plan checks: a rename's edited templates plus any explicit scope. */
+function templatesToCheck(
+  kind: OperationKind,
+  auxiliaryFiles: readonly PlannedFileInternal[],
+  templateScope: readonly string[],
+): readonly string[] {
+  const edited = kind === "rename_symbol" ? auxiliaryFiles.map((file) => file.absolutePath) : [];
+  return [...new Set([...edited, ...templateScope])];
+}
+
 export interface PlanOptions {
   /** Block the plan when a completed template check adds template errors. Defaults to false. */
   readonly blockOnTemplateErrors?: boolean;
+  /**
+   * Files outside the workspace snapshot that the plan edits. Runs inside the project lock before
+   * the first snapshot; the returned files are hashed into every workspace hash of the plan.
+   */
+  readonly pinFiles?: (
+    context: ProjectContext,
+    requestContext: RequestContext,
+  ) => Promise<readonly string[]> | readonly string[];
+}
+
+interface HashedWorkspace {
+  readonly digest: string;
+  readonly fileCount: number;
+  readonly files: ReadonlyMap<string, string>;
+}
+
+/** Snapshots the workspace and adds the current bytes hash of every pinned file. */
+function snapshotWithPinned(context: ProjectContext, pinned: readonly string[]): HashedWorkspace {
+  const snapshot = createWorkspaceSnapshot(context);
+  if (pinned.length === 0) return snapshot;
+  const files = new Map(snapshot.files);
+  for (const absolutePath of pinned) files.set(absolutePath, hashBytes(readFileSync(absolutePath)));
+  return { digest: hashWorkspaceFiles(files), fileCount: files.size, files };
 }
 
 /** Internal seam shared by the prepare functions; exported so tests can drive `mutate` directly. */
@@ -492,7 +530,10 @@ export async function createPlan(
       operationContext.checkpoint();
       pruneOperations();
       const context = createFreshProject(projectRootInput);
-      const workspaceBefore = createWorkspaceSnapshot(context);
+      const pinned = (await planOptions.pinFiles?.(context, operationContext)) ?? [];
+      const pinnedPaths = pinned.map((file) => realpathSync(file));
+      operationContext.checkpoint();
+      const workspaceBefore = snapshotWithPinned(context, pinnedPaths);
       operationContext.checkpoint();
       const beforeObservations = observeProjectDiagnostics(
         context.project,
@@ -522,7 +563,11 @@ export async function createPlan(
       }
 
       operationContext.checkpoint();
-      const { referenceCount, auxiliaryEdits = [] } = await mutate(context, operationContext);
+      const {
+        referenceCount,
+        auxiliaryEdits = [],
+        templateScope = [],
+      } = await mutate(context, operationContext);
       operationContext.checkpoint();
       const afterObservations = observeProjectDiagnostics(
         context.project,
@@ -545,8 +590,9 @@ export async function createPlan(
         throw new Error("The structural operation produced no file changes.");
       }
 
-      const comparisonWorkspace = createWorkspaceSnapshot(
+      const comparisonWorkspace = snapshotWithPinned(
         createFreshProject(context.tsConfigFilePath),
+        pinnedPaths,
       );
       operationContext.checkpoint();
       if (comparisonWorkspace.digest !== workspaceBefore.digest) {
@@ -628,18 +674,23 @@ export async function createPlan(
       }
       const postWorkspaceHash = hashWorkspaceFiles(postWorkspaceFiles);
 
-      // Only a rename that edits templates is checked; the check runs inside the project lock and
-      // before the digest check below, which proves the child's disk reads saw an unchanged tree.
+      // Only a rename that edits templates, or a plan with an explicit template scope, is checked;
+      // the check runs inside the project lock and before the digest check below, which proves the
+      // child's disk reads saw an unchanged tree.
+      const checkedTemplates = templatesToCheck(kind, auxiliaryFiles, templateScope);
       const templateDiagnostics =
-        kind === "rename_symbol" && auxiliaryFiles.length > 0
+        checkedTemplates.length > 0
           ? await checkTemplateTypes(
-              templateCheckInput(context.tsConfigFilePath, files, auxiliaryFiles),
+              templateCheckInput(context.tsConfigFilePath, files, checkedTemplates),
               operationContext,
             )
           : undefined;
       operationContext.checkpoint();
 
-      const workspaceAfter = createWorkspaceSnapshot(createFreshProject(context.tsConfigFilePath));
+      const workspaceAfter = snapshotWithPinned(
+        createFreshProject(context.tsConfigFilePath),
+        pinnedPaths,
+      );
       operationContext.checkpoint();
       if (workspaceAfter.digest !== workspaceBefore.digest) {
         throw new Error(
@@ -1112,7 +1163,8 @@ async function currentWorkspaceHash(
   const files = new Map(snapshot.files);
   for (const file of operation.files) {
     requestContext.checkpoint();
-    if (!isCreatedFile(file)) continue;
+    // Created files are absent before the apply; pinned files live outside the snapshot.
+    if (!isCreatedFile(file) && snapshot.files.has(file.absolutePath)) continue;
     try {
       files.set(file.absolutePath, hashBytes(await readFile(file.absolutePath)));
       requestContext.checkpoint();

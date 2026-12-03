@@ -137,10 +137,10 @@ Start: 1c. End: `resolveHunks`, JSON gate and the three `operations.ts` seams ex
 
 ### Unit 4b: operations seams
 
-- [ ] 4.9 RED `test/plan-hash-unchanged.test.ts`: v2 and v3 plan-hash goldens for every existing kind captured on unmodified code, plus `currentWorkspaceHash` unchanged when no pinned files.
-- [ ] 4.10 RED `test/operations-seams.test.ts`: `PlanOptions.pinFiles` runs inside the lock before `workspaceBefore` and merges into before/comparison/after snapshots; `currentWorkspaceHash` adds the hash of non-created planned files missing from the snapshot; `PlanMutation.templateScope` triggers the template check when non-empty and rename behavior is unchanged.
-- [ ] 4.11 GREEN `src/services/operations.ts`: `pinFiles`, `templateScope`, `templateCheckInput(paths)`, `currentWorkspaceHash` pinned files (default empty set).
-- [ ] 4.12 GREEN `src/services/angular-templates.ts`: `templatesOwnedBy(files, context)`; test that an incoming-only `templateUrl` is not resolved. Verify, open PR 2a.
+- [x] 4.9 RED `test/plan-hash-unchanged.test.ts`: v2 and v3 plan-hash goldens for every existing kind captured on unmodified code, plus `currentWorkspaceHash` unchanged when no pinned files.
+- [x] 4.10 RED `test/operations-seams.test.ts`: `PlanOptions.pinFiles` runs inside the lock before `workspaceBefore` and merges into before/comparison/after snapshots; `currentWorkspaceHash` adds the hash of non-created planned files missing from the snapshot; `PlanMutation.templateScope` triggers the template check when non-empty and rename behavior is unchanged.
+- [x] 4.11 GREEN `src/services/operations.ts`: `pinFiles`, `templateScope`, `templateCheckInput(paths)`, `currentWorkspaceHash` pinned files (default empty set).
+- [x] 4.12 GREEN `src/services/angular-templates.ts`: `templatesOwnedBy(files, context)`; test that an incoming-only `templateUrl` is not resolved. Verify, open PR 2a.
 
 ## PR 2b: `prepareResolveConflicts` (~620, base 2a)
 
