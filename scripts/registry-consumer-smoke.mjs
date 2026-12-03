@@ -55,6 +55,7 @@ const EXPECTED_TOOLS = Object.freeze([
   "ast_find_test_candidates",
   "ast_get_diagnostics",
   "ast_get_file",
+  "ast_get_conflicts",
   "ast_rename_symbol",
   "ast_replace_symbol_body",
   "ast_scaffold_class",
@@ -62,7 +63,7 @@ const EXPECTED_TOOLS = Object.freeze([
   "ast_apply_operation",
 ]);
 const EXPECTED_TOOLS_LIST_SHA256 =
-  "2a1290a9d60f9fb3dd64fd4f599392cf249e3ac7b522ffc192fa459b9eb9d0b7";
+  "44d70ae60675fc9adad972cf32d070c84df4b619542e8a209c3edf3a66a16d03";
 
 export async function copyRegistryConsumerRunner(targetRoot) {
   const copiedRunner = path.join(targetRoot, "registry-consumer-smoke.mjs");
@@ -889,7 +890,7 @@ async function runInner(
       JSON.stringify(toolNames) !== JSON.stringify(EXPECTED_TOOLS) ||
       toolInventorySha256 !== EXPECTED_TOOLS_LIST_SHA256
     ) {
-      fail("exact 16-tool inventory or metadata does not match.");
+      fail("exact 17-tool inventory or metadata does not match.");
     }
     const status = structured(
       await defaultConnection.client.callTool({

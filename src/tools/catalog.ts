@@ -4,6 +4,7 @@ import { toolDescriptor as applyOperation } from "./apply_operation.js";
 import { toolDescriptor as explore } from "./explore.js";
 import { toolDescriptor as findReferences } from "./find_references.js";
 import { toolDescriptor as findTestCandidates } from "./find_test_candidates.js";
+import { toolDescriptor as getConflicts } from "./get_conflicts.js";
 import { toolDescriptor as getDiagnostics } from "./get_diagnostics.js";
 import { toolDescriptor as getFile } from "./get_file.js";
 import { toolDescriptor as getImpact } from "./get_impact.js";
@@ -137,6 +138,7 @@ export const toolCatalog = defineToolCatalog([
   findTestCandidates,
   getDiagnostics,
   getFile,
+  getConflicts,
   renameSymbol,
   replaceSymbolBody,
   scaffoldClass,
