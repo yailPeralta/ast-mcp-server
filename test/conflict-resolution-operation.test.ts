@@ -491,6 +491,32 @@ describe("template scope", () => {
     ).toEqual({ gate: "angular_template_check", strength: "advisory" });
   });
 
+  it("keeps a conflicted template resolvable when package.json is conflicted too", async () => {
+    const fixture = await angular({
+      "package.json": PACKAGE_JSON,
+      "src/a.component.ts": COMPONENT,
+      "src/a.component.html": TEMPLATE,
+    });
+
+    const listed = inventory.collectConflictInventory(
+      fixture.root,
+      inventory.inventoryProjectFrom(createFreshProject(fixture.root)),
+    );
+    expect(listed.files.find((file) => file.file === "src/a.component.html")).toMatchObject({
+      class: "template",
+      resolvable: true,
+    });
+
+    const { resolution } = await prepare(fixture, [
+      ...choose(idsOf(PACKAGE_JSON, "package.json"), "current"),
+      ...choose(idsOf(COMPONENT, "src/a.component.ts"), "current"),
+      ...choose(idsOf(TEMPLATE, "src/a.component.html"), "incoming"),
+    ]);
+    expect(
+      resolution.files.find((file) => file.file === "src/a.component.html")?.checks[0],
+    ).toEqual({ gate: "angular_template_check", strength: "advisory" });
+  });
+
   it("checks the owned template when only the component TypeScript is edited", async () => {
     const fixture = await angular({
       "src/a.component.ts": COMPONENT,

@@ -9,7 +9,7 @@ import {
   rangeVerdict,
   resolveFrom,
 } from "../src/services/angular-package-resolution.js";
-import { ANGULAR_FIXTURE_ROOT } from "./helpers/angular-fixture.js";
+import { ANGULAR_FIXTURE_ROOT, createAngularFixture } from "./helpers/angular-fixture.js";
 import { createProjectFixture } from "./helpers/project-fixture.js";
 
 describe("isWithin and isUnderAncestorNodeModules", () => {
@@ -61,6 +61,64 @@ describe("resolveFrom", () => {
     } finally {
       await fixture.cleanup();
     }
+  });
+
+  it("resolves manifests and entry points when the project package.json has conflict markers", async () => {
+    const fixture = await createProjectFixture(
+      {
+        "tsconfig.json": "{}",
+        "package.json": '{\n<<<<<<< HEAD\n"name":"a"\n=======\n"name":"b"\n>>>>>>> feature\n}\n',
+      },
+      { parentDir: ANGULAR_FIXTURE_ROOT },
+    );
+    try {
+      const root = await realpath(fixture.root);
+      const install = async (name: string, manifest: object, entry: string) => {
+        const dir = path.join(root, "node_modules", name);
+        await mkdir(path.dirname(path.join(dir, entry)), { recursive: true });
+        await writeFile(path.join(dir, "package.json"), JSON.stringify({ name, ...manifest }));
+        await writeFile(path.join(dir, entry), "");
+        return dir;
+      };
+      const scoped = await install(
+        "@scope/with-exports",
+        { main: "./wrong.js", exports: { ".": { default: "./dist/entry.mjs" } } },
+        "dist/entry.mjs",
+      );
+      const plain = await install("plain", { main: "./lib/main.js" }, "lib/main.js");
+      const tsconfig = path.join(root, "src", "tsconfig.json");
+
+      expect(resolveFrom(tsconfig, "plain/package.json")).toBe(path.join(plain, "package.json"));
+      expect(resolveFrom(tsconfig, "plain")).toBe(path.join(plain, "lib", "main.js"));
+      expect(resolveFrom(tsconfig, "@scope/with-exports")).toBe(
+        path.join(scoped, "dist", "entry.mjs"),
+      );
+      expect(resolveFrom(tsconfig, "@scope/with-exports/package.json")).toBeUndefined();
+      expect(resolveFrom(tsconfig, "not-installed/package.json")).toBeUndefined();
+      expect(resolveFrom(tsconfig, "not-installed")).toBeUndefined();
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("resolves the real compiler entry the same with a valid or a conflicted package.json", async () => {
+    const entryFor = async (packageJson: string) => {
+      const fixture = await createAngularFixture(
+        { "package.json": packageJson },
+        { compiler: "v21" },
+      );
+      try {
+        const entry = resolveFrom(path.join(fixture.root, "tsconfig.json"), "@angular/compiler");
+        return entry && (await realpath(entry));
+      } finally {
+        await fixture.cleanup();
+      }
+    };
+    const expected = await entryFor('{"name":"app"}');
+    expect(expected).toMatch(/angular-compiler-v21/u);
+    expect(await entryFor('{\n<<<<<<< HEAD\n"a":1\n=======\n"a":2\n>>>>>>> feature\n}\n')).toBe(
+      expected,
+    );
   });
 
   it("returns the lexical path of a symlink that leaves the project, for the caller to reject", async () => {
