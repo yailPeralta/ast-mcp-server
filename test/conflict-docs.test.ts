@@ -25,11 +25,13 @@ function section(text: string, heading: string): string {
 
 const readmeConflicts = `${section(readme, "#### Git conflict inventory")}\n${section(readme, "#### Git conflict resolution")}`;
 const skillConflicts = section(skill, "## Git conflict resolution");
-const unreleased = changelog.slice(
-  changelog.indexOf("## [Unreleased]"),
-  changelog.indexOf("\n## [0."),
-);
-const unreleasedConflicts = unreleased
+// The conflict tools shipped in the 0.22.0 section (moved out of Unreleased when the candidate was
+// cut), so read that section rather than the now-empty Unreleased block.
+const releaseStart = changelog.indexOf("## [0.22.0]");
+if (releaseStart === -1) throw new Error("CHANGELOG has no ## [0.22.0] section");
+const releaseEnd = changelog.indexOf("\n## [", releaseStart + 1);
+const released = changelog.slice(releaseStart, releaseEnd === -1 ? undefined : releaseEnd);
+const releasedConflicts = released
   .split("\n")
   .filter((line) => /conflict/iu.test(line))
   .join("\n");
@@ -94,10 +96,10 @@ describe("conflict tools documentation", () => {
   });
 
   it("the changelog lists both tools, the new kind, the re-baselines and the limitation", () => {
-    expect(unreleased).toContain("ast_resolve_conflicts");
-    expect(unreleased).toContain("resolve_conflicts");
-    expect(unreleased).toMatch(/re-baselined/iu);
-    expect(unreleased).toContain("markers_only");
+    expect(released).toContain("ast_resolve_conflicts");
+    expect(released).toContain("resolve_conflicts");
+    expect(released).toMatch(/re-baselined/iu);
+    expect(released).toContain("markers_only");
   });
 
   it("tool descriptions make no savings claim", async () => {
@@ -109,7 +111,7 @@ describe("conflict tools documentation", () => {
   });
 
   it("makes no savings claim without citing the measured A/B table", () => {
-    for (const text of [readmeConflicts, skillConflicts, operations, adr, unreleasedConflicts]) {
+    for (const text of [readmeConflicts, skillConflicts, operations, adr, releasedConflicts]) {
       if (SAVINGS_CLAIM.test(text)) expect(text).toContain("docs/spikes/conflict-token-ab.md");
     }
     // The detector itself must be able to fire.
