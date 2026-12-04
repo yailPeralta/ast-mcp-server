@@ -187,8 +187,8 @@ Start: 2b. End: prepare tool registered, ADR/skill/README/CHANGELOG shipped, rea
 ### Unit 6c: real-project canary (gate before opening PR 2c)
 
 - [x] 6.12 Copy `/home/yail/Documentos/agd-transportes-front` to a scratch dir (never edit the original; skip `node_modules` only if symlinked). Inject a synthetic conflict in one `.ts` and one `.html` file plus a conflicted `package.json` and `package-lock.json`.
-- [ ] 6.13 Run `ast_get_conflicts` against the copy (built server): assert classes, `resolvable` flags, roles `none_detected`, `scan.truncated=false`, `.git` bytes unchanged; then `ast_resolve_conflicts` prepare only on the copy and record gates and any `template_diagnostics`.
-- [ ] 6.14 Record results in Engram `sdd/2026-12-02-safe-git-conflict-resolution/canary` and the PR 2c body; a failure stops the PR. Verify all gates, open PR 2c with `Closes #<tracker>`.
+- [x] 6.13 Run `ast_get_conflicts` against the copy (built server): assert classes, `resolvable` flags, roles `none_detected`, `scan.truncated=false`, `.git` bytes unchanged; then `ast_resolve_conflicts` prepare only on the copy and record gates and any `template_diagnostics`. (Known limitation found here: a conflicted `package.json` turns the template into `resolvable:false`/`outside_template_evidence`; accepted for this slice and tracked in #581.)
+- [x] 6.14 Record results in Engram `sdd/2026-12-02-safe-git-conflict-resolution/canary` and the PR 2c body; a failure stops the PR. Verify all gates, open PR 2c with `Closes #<tracker>`.
 
 ## Order and parallelism
 
