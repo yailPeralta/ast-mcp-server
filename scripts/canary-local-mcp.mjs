@@ -171,7 +171,7 @@ const EXPECTED_TOOL_NAMES = Object.freeze([
   "ast_apply_operation",
 ]);
 const EXPECTED_TOOLS_LIST_SHA256 =
-  "ba9a703c6b0f087dcd05004799953f7e1507952a548ded0cbb6d24186ed41a36";
+  "b317890ce32b8c7fa2ab232941481a055a682934e6dda08e775176278bed69c4";
 
 function fail(message) {
   throw new Error(message);

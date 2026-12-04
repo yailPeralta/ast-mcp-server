@@ -50,7 +50,8 @@ const MAX_INLINE_PREVIEW_CHARS = 100_000;
 const ABSENT_FILE_HASH = "0".repeat(64);
 const DEFAULT_NEW_FILE_MODE = 0o644;
 
-export type OperationKind = "rename_symbol" | "replace_symbol_body" | "scaffold_class";
+export type OperationKind =
+  "rename_symbol" | "replace_symbol_body" | "scaffold_class" | "resolve_conflicts";
 export type OperationStatus = "prepared" | "applied";
 export type OperationPlanVersion = 1 | 2 | 3;
 

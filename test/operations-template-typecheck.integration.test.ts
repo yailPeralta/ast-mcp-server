@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as typecheck from "../src/services/angular-template-typecheck.js";
+import { prepareResolveConflicts } from "../src/services/conflict-resolution-operation.js";
+import { parseConflicts } from "../src/services/git-conflict-markers.js";
 import {
   clearOperationsForTests,
   createPlan,
@@ -373,5 +375,63 @@ describe.skipIf(!compilerMajorSupportedByNode(PRIMARY))("child lifecycle", () =>
     expect(prepared.template_diagnostics?.status).toBe("completed");
     expect(await treeDigest(root)).toBe(digest);
     expect(await angularPackagesDigest(PRIMARY)).toBe(before);
+  }, 120_000);
+});
+
+describe.skipIf(!compilerMajorSupportedByNode(20))("conflict resolution on Angular 20", () => {
+  const HOST = "src/host-0-1.component.html";
+  const conflictedHost = (files: Record<string, string>): string => {
+    const text = [
+      "<section>",
+      "<<<<<<< HEAD",
+      '  <app-widget-0 [label]="title"></app-widget-0>',
+      "=======",
+      '  <app-widget-0 [headng]="title"></app-widget-0>',
+      ">>>>>>> feature",
+      "</section>",
+      "",
+    ].join("\n");
+    files[HOST] = text;
+    return text;
+  };
+
+  async function prepareHost(choice: "current" | "incoming", blockOnTemplateErrors = false) {
+    useBuiltChild();
+    let text = "";
+    const { root } = await project(20, { components: 1 }, ({ files }) => {
+      text = conflictedHost(files);
+    });
+    const parsed = parseConflicts(text, HOST);
+    const [hunk] = parsed.status === "conflicted" ? parsed.hunks : [];
+    const digest = await treeDigest(root);
+    const result = await prepareResolveConflicts({
+      projectRoot: root,
+      resolutions: [{ hunk_id: hunk!.id, choice }],
+      blockOnTemplateErrors,
+    });
+    expect(await treeDigest(root)).toBe(digest);
+    return result.operation;
+  }
+
+  it("reports a resolution that breaks a binding as an added template error", async () => {
+    const operation = await prepareHost("incoming");
+
+    expect(operation.template_diagnostics?.status).toBe("completed");
+    expect(operation.template_diagnostics?.addedErrors).toHaveLength(1);
+    expect(operation.template_diagnostics?.addedErrors[0]!.message).toContain("headng");
+    expect(operation.blocked).toBe(false);
+  }, 120_000);
+
+  it("reports no added error for the resolution that keeps the valid binding", async () => {
+    const operation = await prepareHost("current");
+
+    expect(operation.template_diagnostics).toMatchObject({ status: "completed", addedErrors: [] });
+  }, 120_000);
+
+  it("blocks the plan on the worsened delta only when block_on_template_errors is set", async () => {
+    const operation = await prepareHost("incoming", true);
+
+    expect(operation.blocked).toBe(true);
+    expect(operation.block_reason).toMatch(/^1 new template error\(s\) would be introduced\./u);
   }, 120_000);
 });

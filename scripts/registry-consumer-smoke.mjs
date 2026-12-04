@@ -63,7 +63,7 @@ const EXPECTED_TOOLS = Object.freeze([
   "ast_apply_operation",
 ]);
 const EXPECTED_TOOLS_LIST_SHA256 =
-  "44d70ae60675fc9adad972cf32d070c84df4b619542e8a209c3edf3a66a16d03";
+  "db04f53711215966d42575c2a4b79a592dba0fef2086e8545044dd8303b9bcaa";
 
 export async function copyRegistryConsumerRunner(targetRoot) {
   const copiedRunner = path.join(targetRoot, "registry-consumer-smoke.mjs");

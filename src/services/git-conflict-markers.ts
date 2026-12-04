@@ -260,7 +260,8 @@ function customReplacement(hunk: ConflictHunk, raw: string): string {
   return hunk.eol === "\n" ? body : body.replace(/\n/g, hunk.eol);
 }
 
-function replacementFor(text: string, hunk: ConflictHunk, pick: HunkPick): string {
+/** The text one hunk's marker block is replaced with. */
+export function hunkReplacement(text: string, hunk: ConflictHunk, pick: HunkPick): string {
   const current = text.slice(hunk.current.start, hunk.current.end);
   const incoming = text.slice(hunk.incoming.start, hunk.incoming.end);
   switch (pick.choice) {
@@ -295,7 +296,7 @@ function splice(
   for (const hunk of ordered) {
     const pick = picks.get(hunk.id);
     const replacement =
-      pick === undefined ? text.slice(hunk.start, hunk.end) : replacementFor(text, hunk, pick);
+      pick === undefined ? text.slice(hunk.start, hunk.end) : hunkReplacement(text, hunk, pick);
     result += text.slice(cursor, hunk.start);
     regions.push([result.length, result.length + replacement.length]);
     result += replacement;

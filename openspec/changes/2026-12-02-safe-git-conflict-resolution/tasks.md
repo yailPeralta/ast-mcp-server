@@ -148,20 +148,20 @@ Start: 2a. End: operation kind prepares and applies through the existing chain; 
 
 ### Unit 5: operation layer
 
-- [ ] 5.1 RED `test/conflict-resolution-operation.test.ts` complete choices on two TS hunks give `kind:"resolve_conflicts"` with `plan_hash`; prepare writes nothing (workspace hash unchanged).
-- [ ] 5.2 RED two conflicted TS files: one plan covers both; resolving only one file's hunks throws `MUTATION_BLOCKED` naming the other file's hunks (masked-error case); malformed conflicted program file elsewhere throws `MUTATION_BLOCKED`.
-- [ ] 5.3 RED request errors: duplicate id, `text` without `custom`, `custom` without `text`, size limits `INVALID_INPUT`; unknown or edited id `STALE_WORKSPACE`; targeting lockfile/tsconfig/`resolvable:false` file `INVALID_INPUT`.
-- [ ] 5.4 RED routing: program file goes through `createSourceFile(overwrite)`, template and non-program JSON through `auxiliaryEdits` with `expectedHash`; `affected_files` equals the resolved set.
-- [ ] 5.5 RED gates: a TS syntax-error resolution gives a blocked plan (not a throw) unless `allow_new_errors`; incomplete TS delta never reported verified.
-- [ ] 5.6 RED pinned JSON drift between prepare and apply gives `CONFLICT` and writes nothing.
-- [ ] 5.7 RED template scope on the Angular v20 matrix: resolved template breaking a binding gives `completed` + `added_errors`; compiler-cli missing gives `unavailable/compiler_cli_missing`; `block_on_template_errors` blocks; TS-only plan without external template has no `template_diagnostics` and no worker; component TS edit checks its owned template; plan hashes v3 with template edits, v2 without.
-- [ ] 5.8 RED `.git` tree hash identical after prepare and after apply, with a staged entry present and with an empty index (Linux, apply guard).
-- [ ] 5.9 RED truncated walk inside the lock gives `INCOMPLETE_EVIDENCE`; no markers gives `NOT_FOUND`; cancelled prepare gives `REQUEST_CANCELLED` and writes nothing.
-- [ ] 5.10 GREEN `prepareResolveConflicts` in `src/services/conflict-resolution-operation.ts`: single inventory in `pinFiles` cached in the closure, coverage check, picks, routing, gates, report; `mutate` re-derives hunks and `planAuxiliaryFiles` re-verifies hashes.
-- [ ] 5.11 GREEN add `resolve_conflicts` to `OperationKind` in `src/services/operations.ts`, the persisted kind enum in `src/services/operation-plan-file.ts`, and the `apply_operation` output enum in `src/tools/apply_operation.ts` (older-binary import fails closed; test it).
-- [ ] 5.12 RED+GREEN apply roundtrip on Linux: files equal updated hashes, receipt exists.
-- [ ] 5.13 Pin churn: `apply_operation` output enum changes `tools/list`; re-pin the three digests plus declared-contract fixture in this PR (canary from its own guard=allow run) and update the apply tests/catalog counts.
-- [ ] 5.14 REFACTOR; verify all gates; open PR 2b.
+- [x] 5.1 RED `test/conflict-resolution-operation.test.ts` complete choices on two TS hunks give `kind:"resolve_conflicts"` with `plan_hash`; prepare writes nothing (workspace hash unchanged).
+- [x] 5.2 RED two conflicted TS files: one plan covers both; resolving only one file's hunks throws `MUTATION_BLOCKED` naming the other file's hunks (masked-error case); malformed conflicted program file elsewhere throws `MUTATION_BLOCKED`.
+- [x] 5.3 RED request errors: duplicate id, `text` without `custom`, `custom` without `text`, size limits `INVALID_INPUT`; unknown or edited id `STALE_WORKSPACE`; targeting lockfile/tsconfig/`resolvable:false` file `INVALID_INPUT`.
+- [x] 5.4 RED routing: program file goes through `createSourceFile(overwrite)`, template and non-program JSON through `auxiliaryEdits` with `expectedHash`; `affected_files` equals the resolved set.
+- [x] 5.5 RED gates: a TS syntax-error resolution gives a blocked plan (not a throw) unless `allow_new_errors`; incomplete TS delta never reported verified.
+- [x] 5.6 RED pinned JSON drift between prepare and apply gives `CONFLICT` and writes nothing.
+- [x] 5.7 RED template scope on the Angular v20 matrix: resolved template breaking a binding gives `completed` + `added_errors`; compiler-cli missing gives `unavailable/compiler_cli_missing`; `block_on_template_errors` blocks; TS-only plan without external template has no `template_diagnostics` and no worker; component TS edit checks its owned template; plan hashes v3 with template edits, v2 without.
+- [x] 5.8 RED `.git` tree hash identical after prepare and after apply, with a staged entry present and with an empty index (Linux, apply guard).
+- [x] 5.9 RED truncated walk inside the lock gives `INCOMPLETE_EVIDENCE`; no markers gives `NOT_FOUND`; cancelled prepare gives `REQUEST_CANCELLED` and writes nothing.
+- [x] 5.10 GREEN `prepareResolveConflicts` in `src/services/conflict-resolution-operation.ts`: single inventory in `pinFiles` cached in the closure, coverage check, picks, routing, gates, report; `mutate` re-derives hunks and `planAuxiliaryFiles` re-verifies hashes.
+- [x] 5.11 GREEN add `resolve_conflicts` to `OperationKind` in `src/services/operations.ts`, the persisted kind enum in `src/services/operation-plan-file.ts`, and the `apply_operation` output enum in `src/tools/apply_operation.ts` (older-binary import fails closed; test it).
+- [x] 5.12 RED+GREEN apply roundtrip on Linux: files equal updated hashes, receipt exists.
+- [x] 5.13 Pin churn: `apply_operation` output enum changes `tools/list`; re-pin the three digests plus declared-contract fixture in this PR (canary from its own guard=allow run) and update the apply tests/catalog counts.
+- [x] 5.14 REFACTOR; verify all gates; open PR 2b.
 
 ## PR 2c: `ast_resolve_conflicts`, docs and canary (~600, base 2b)
 
