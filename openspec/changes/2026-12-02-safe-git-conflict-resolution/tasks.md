@@ -115,9 +115,9 @@ Start: 1b. End: read tool registered as `optional`, pins re-baselined, A/B measu
 
 ### Unit 3b: token-savings A/B
 
-- [ ] 3.9 RED `test/benchmark-conflicts.test.ts`: report shape only (scenario label, whole-file-read bytes/tokens vs `ast_get_conflicts` payload, no timing assertion).
-- [ ] 3.10 GREEN `scripts/benchmark-conflicts.mjs` and `benchmark:conflicts` package script; scenario-labelled A/B on committed conflict goldens.
-- [ ] 3.11 Run it; record the table in `docs/spikes/conflict-token-ab.md` and Engram `sdd/2026-12-02-safe-git-conflict-resolution/benchmark`. Savings wording is allowed only if it cites this table.
+- [x] 3.9 RED `test/benchmark-conflicts.test.ts`: report shape only (scenario label, whole-file-read bytes/tokens vs `ast_get_conflicts` payload, no timing assertion).
+- [x] 3.10 GREEN `scripts/benchmark-conflicts.mjs` and `benchmark:conflicts` package script; scenario-labelled A/B on committed conflict goldens.
+- [x] 3.11 Run it; record the table in `docs/spikes/conflict-token-ab.md` and Engram `sdd/2026-12-02-safe-git-conflict-resolution/benchmark`. Savings wording is allowed only if it cites this table.
 - [ ] 3.12 Commits per unit; verify all gates; open PR 1c (base 1b). CHANGELOG Unreleased entry for the read tool (new tool, pin re-baseline).
 
 ## PR 2a: Resolve function and operation seams (~520, base 1c)
