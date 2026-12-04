@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "tools_list_sha256": "44d70ae60675fc9adad972cf32d070c84df4b619542e8a209c3edf3a66a16d03",
+  "tools_list_sha256": "db04f53711215966d42575c2a4b79a592dba0fef2086e8545044dd8303b9bcaa",
   "names": [
     "ast_list_files",
     "ast_get_project_status",

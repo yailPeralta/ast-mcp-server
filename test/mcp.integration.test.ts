@@ -13,6 +13,8 @@ import toolInventory from "./fixtures/tool-inventory.json" with { type: "json" }
 import { parseBatchDocument, runBatchDocument } from "../src/batch/runner.js";
 import { serializeCliSuccess } from "../src/cli-output.js";
 import { createServer } from "../src/server.js";
+import { prepareResolveConflicts } from "../src/services/conflict-resolution-operation.js";
+import { parseConflicts } from "../src/services/git-conflict-markers.js";
 import { PublicOperationalError } from "../src/services/public-errors.js";
 import {
   clearOperationsForTests,
@@ -1936,6 +1938,29 @@ export class AComponent { title = "x"; }
     expect(await fixture.read("src/value-service.ts")).toContain(
       'throw new Error("Not implemented: ValueService.render")',
     );
+  });
+
+  it("applies a conflict resolution plan through ast_apply_operation", async () => {
+    const conflicted =
+      "<<<<<<< HEAD\nexport const z = 1;\n=======\nexport const z = 2;\n>>>>>>> feature\n";
+    await fixture.write("src/z.ts", conflicted);
+    const parsed = parseConflicts(conflicted, "src/z.ts");
+    const { operation } = await prepareResolveConflicts({
+      projectRoot: fixture.root,
+      resolutions: [
+        { hunk_id: parsed.status === "conflicted" ? parsed.hunks[0]!.id : "", choice: "current" },
+      ],
+    });
+
+    const applied = structured(
+      await client.callTool({
+        name: "ast_apply_operation",
+        arguments: { operation_id: operation.operation_id, plan_hash: operation.plan_hash },
+      }),
+    );
+
+    expect(applied).toMatchObject({ kind: "resolve_conflicts", status: "applied" });
+    expect(await fixture.read("src/z.ts")).toBe("export const z = 1;\n");
   });
 
   it("denies the apply tool while keeping reads, prepare and preview under the guard", async () => {

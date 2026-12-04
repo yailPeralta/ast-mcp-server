@@ -158,9 +158,9 @@ Start: 2a. End: operation kind prepares and applies through the existing chain; 
 - [x] 5.8 RED `.git` tree hash identical after prepare and after apply, with a staged entry present and with an empty index (Linux, apply guard).
 - [x] 5.9 RED truncated walk inside the lock gives `INCOMPLETE_EVIDENCE`; no markers gives `NOT_FOUND`; cancelled prepare gives `REQUEST_CANCELLED` and writes nothing.
 - [x] 5.10 GREEN `prepareResolveConflicts` in `src/services/conflict-resolution-operation.ts`: single inventory in `pinFiles` cached in the closure, coverage check, picks, routing, gates, report; `mutate` re-derives hunks and `planAuxiliaryFiles` re-verifies hashes.
-- [ ] 5.11 GREEN add `resolve_conflicts` to `OperationKind` in `src/services/operations.ts`, the persisted kind enum in `src/services/operation-plan-file.ts`, and the `apply_operation` output enum in `src/tools/apply_operation.ts` (older-binary import fails closed; test it).
+- [x] 5.11 GREEN add `resolve_conflicts` to `OperationKind` in `src/services/operations.ts`, the persisted kind enum in `src/services/operation-plan-file.ts`, and the `apply_operation` output enum in `src/tools/apply_operation.ts` (older-binary import fails closed; test it).
 - [x] 5.12 RED+GREEN apply roundtrip on Linux: files equal updated hashes, receipt exists.
-- [ ] 5.13 Pin churn: `apply_operation` output enum changes `tools/list`; re-pin the three digests plus declared-contract fixture in this PR (canary from its own guard=allow run) and update the apply tests/catalog counts.
+- [x] 5.13 Pin churn: `apply_operation` output enum changes `tools/list`; re-pin the three digests plus declared-contract fixture in this PR (canary from its own guard=allow run) and update the apply tests/catalog counts.
 - [ ] 5.14 REFACTOR; verify all gates; open PR 2b.
 
 ## PR 2c: `ast_resolve_conflicts`, docs and canary (~600, base 2b)
