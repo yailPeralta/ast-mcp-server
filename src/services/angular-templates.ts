@@ -266,21 +266,44 @@ function componentClasses(context: ProjectContext): ClassDeclaration[] {
   return projectClasses(context, ["Component"], (cls) => componentDecorator(cls) !== undefined);
 }
 
+/** The existing, contained external template file of a component, if it has one. */
+function externalTemplateOf(context: ProjectContext, cls: ClassDeclaration): string | undefined {
+  const located = locateTemplate(cls);
+  return "container" in located &&
+    located.container === "external" &&
+    checkTemplatePath(context.projectRoot, located.absolutePath) === undefined
+    ? located.absolutePath
+    : undefined;
+}
+
 /** Existing, contained external template files of every component. Sync and compiler-free. */
 export function listTemplateFiles(context: ProjectContext): readonly string[] {
   if (!hasAngularCore(context)) return [];
   const files = new Set<string>();
   for (const cls of componentClasses(context)) {
-    const located = locateTemplate(cls);
-    if (
-      "container" in located &&
-      located.container === "external" &&
-      checkTemplatePath(context.projectRoot, located.absolutePath) === undefined
-    ) {
-      files.add(located.absolutePath);
-    }
+    const template = externalTemplateOf(context, cls);
+    if (template !== undefined) files.add(template);
   }
   return [...files].sort();
+}
+
+/**
+ * External templates of the components declared in `files` (absolute paths). Reads the program's
+ * view of each file, so in a conflicted component only the current side's `templateUrl` counts.
+ */
+export function templatesOwnedBy(
+  files: readonly string[],
+  context: ProjectContext,
+): readonly string[] {
+  if (!hasAngularCore(context)) return [];
+  const wanted = new Set(files);
+  const owned = new Set<string>();
+  for (const cls of componentClasses(context)) {
+    if (!wanted.has(cls.getSourceFile().getFilePath())) continue;
+    const template = externalTemplateOf(context, cls);
+    if (template !== undefined) owned.add(template);
+  }
+  return [...owned].sort();
 }
 
 export function memberOwner(node: Node): { cls: ClassDeclaration; name: string } | undefined {

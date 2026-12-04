@@ -222,3 +222,126 @@ export function classifyHunk(
   }
   return { classification: "needs_judgment", suggestion: null };
 }
+
+export type HunkPick =
+  | { readonly choice: Exclude<ConflictChoice, "custom"> }
+  | { readonly choice: "custom"; readonly text: string };
+
+export type ConflictResolutionErrorCode =
+  "confinement_violation" | "marker_in_replacement" | "residual_conflict";
+
+export class ConflictResolutionError extends Error {
+  constructor(
+    readonly code: ConflictResolutionErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ConflictResolutionError";
+  }
+}
+
+function hasMarkerLine(text: string, size: number): boolean {
+  return text.split("\n").some((line) => {
+    const marker = readMarker(line);
+    return marker !== undefined && marker.size >= size;
+  });
+}
+
+function customReplacement(hunk: ConflictHunk, raw: string): string {
+  if (raw === "") return "";
+  const normalized = raw.replace(/\r\n?|\n/g, "\n");
+  if (hasMarkerLine(normalized, hunk.markerSize)) {
+    throw new ConflictResolutionError(
+      "marker_in_replacement",
+      `Custom text for hunk ${hunk.id} contains a conflict marker line.`,
+    );
+  }
+  const body = normalized.endsWith("\n") ? normalized : `${normalized}\n`;
+  return hunk.eol === "\n" ? body : body.replace(/\n/g, hunk.eol);
+}
+
+function replacementFor(text: string, hunk: ConflictHunk, pick: HunkPick): string {
+  const current = text.slice(hunk.current.start, hunk.current.end);
+  const incoming = text.slice(hunk.incoming.start, hunk.incoming.end);
+  switch (pick.choice) {
+    case "current":
+      return current;
+    case "incoming":
+      return incoming;
+    case "both_current_first":
+      return current + incoming;
+    case "both_incoming_first":
+      return incoming + current;
+    case "custom":
+      return customReplacement(hunk, pick.text);
+  }
+}
+
+interface Spliced {
+  readonly result: string;
+  /** Output ranges holding the replacements, in order. */
+  readonly regions: readonly (readonly [number, number])[];
+}
+
+function splice(
+  text: string,
+  hunks: readonly ConflictHunk[],
+  picks: ReadonlyMap<string, HunkPick>,
+): Spliced {
+  const ordered = [...hunks].sort((a, b) => a.start - b.start);
+  const regions: (readonly [number, number])[] = [];
+  let result = "";
+  let cursor = 0;
+  for (const hunk of ordered) {
+    const pick = picks.get(hunk.id);
+    const replacement =
+      pick === undefined ? text.slice(hunk.start, hunk.end) : replacementFor(text, hunk, pick);
+    result += text.slice(cursor, hunk.start);
+    regions.push([result.length, result.length + replacement.length]);
+    result += replacement;
+    cursor = hunk.end;
+  }
+  return { result: result + text.slice(cursor), regions };
+}
+
+/** The bytes outside the real marker blocks must survive the splice untouched. */
+function assertConfined(text: string, { result, regions }: Spliced): void {
+  const authority = parseConflicts(text, "");
+  const blocks = authority.status === "conflicted" ? authority.hunks : [];
+  const violation = (): never => {
+    throw new ConflictResolutionError(
+      "confinement_violation",
+      "The resolution would change bytes outside the conflict hunks.",
+    );
+  };
+  if (blocks.length !== regions.length) return violation();
+  let originalCursor = 0;
+  let resultCursor = 0;
+  blocks.forEach((block, i) => {
+    const gap = text.slice(originalCursor, block.start);
+    if (result.slice(resultCursor, regions[i]![0]) !== gap) violation();
+    originalCursor = block.end;
+    resultCursor = regions[i]![1];
+  });
+  if (result.slice(resultCursor) !== text.slice(originalCursor)) violation();
+}
+
+/**
+ * Resolves every hunk that has a pick by splicing, then verifies the result: no conflict
+ * marker remains and nothing outside the real marker blocks changed.
+ */
+export function resolveHunks(
+  text: string,
+  hunks: readonly ConflictHunk[],
+  picks: ReadonlyMap<string, HunkPick>,
+): string {
+  const spliced = splice(text, hunks, picks);
+  if (parseConflicts(spliced.result, "").status !== "clean") {
+    throw new ConflictResolutionError(
+      "residual_conflict",
+      "Conflict markers remain after resolution.",
+    );
+  }
+  assertConfined(text, spliced);
+  return spliced.result;
+}

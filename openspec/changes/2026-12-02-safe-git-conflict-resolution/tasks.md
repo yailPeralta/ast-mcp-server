@@ -126,21 +126,21 @@ Start: 1c. End: `resolveHunks`, JSON gate and the three `operations.ts` seams ex
 
 ### Unit 4: resolveHunks and gates
 
-- [ ] 4.1 RED `test/git-conflict-resolve.test.ts`: each choice (`current`, `incoming`, `both_current_first`, `both_incoming_first`), `both_incoming_first` yields incoming then current with markers removed, custom EOL normalized with a single trailing EOL.
-- [ ] 4.2 RED confinement: gaps between hunks byte-equal (CRLF preserved); a forced outside write throws `confinement_violation`.
-- [ ] 4.3 RED markers: custom text with a lone marker line of size >= hunk size throws `marker_in_replacement`; a residual marker throws `residual_conflict`.
-- [ ] 4.4 GREEN `resolveHunks(text, hunks, picks)` in `git-conflict-markers.ts` with typed `ConflictResolutionError` and self-verification (re-parse is `clean`).
-- [ ] 4.5 RED JSON gate: invalid JSON and duplicate keys in any object throw `MUTATION_BLOCKED` even with `allow_new_errors`; valid JSON reports `json_parse`/`syntax_only`.
-- [ ] 4.6 GREEN JSON gate (`JSON.parse` plus `ts.parseJsonText` duplicate-key walk) in `src/services/conflict-resolution-operation.ts` (gate helpers only).
-- [ ] 4.7 RED+GREEN gate report builder: `{gate, strength}` mapping (TS compiler, template advisory, JSON syntax_only, confinement structural).
-- [ ] 4.8 REFACTOR; commit `feat(conflicts): resolve hunks with byte confinement and JSON gate`.
+- [x] 4.1 RED `test/git-conflict-resolve.test.ts`: each choice (`current`, `incoming`, `both_current_first`, `both_incoming_first`), `both_incoming_first` yields incoming then current with markers removed, custom EOL normalized with a single trailing EOL.
+- [x] 4.2 RED confinement: gaps between hunks byte-equal (CRLF preserved); a forced outside write throws `confinement_violation`.
+- [x] 4.3 RED markers: custom text with a lone marker line of size >= hunk size throws `marker_in_replacement`; a residual marker throws `residual_conflict`.
+- [x] 4.4 GREEN `resolveHunks(text, hunks, picks)` in `git-conflict-markers.ts` with typed `ConflictResolutionError` and self-verification (re-parse is `clean`).
+- [x] 4.5 RED JSON gate: invalid JSON and duplicate keys in any object throw `MUTATION_BLOCKED` even with `allow_new_errors`; valid JSON reports `json_parse`/`syntax_only`.
+- [x] 4.6 GREEN JSON gate (`JSON.parse` plus `ts.parseJsonText` duplicate-key walk) in `src/services/conflict-resolution-operation.ts` (gate helpers only).
+- [x] 4.7 RED+GREEN gate report builder: `{gate, strength}` mapping (TS compiler, template advisory, JSON syntax_only, confinement structural).
+- [x] 4.8 REFACTOR; commit `feat(conflicts): resolve hunks with byte confinement and JSON gate`.
 
 ### Unit 4b: operations seams
 
-- [ ] 4.9 RED `test/plan-hash-unchanged.test.ts`: v2 and v3 plan-hash goldens for every existing kind captured on unmodified code, plus `currentWorkspaceHash` unchanged when no pinned files.
-- [ ] 4.10 RED `test/operations-seams.test.ts`: `PlanOptions.pinFiles` runs inside the lock before `workspaceBefore` and merges into before/comparison/after snapshots; `currentWorkspaceHash` adds the hash of non-created planned files missing from the snapshot; `PlanMutation.templateScope` triggers the template check when non-empty and rename behavior is unchanged.
-- [ ] 4.11 GREEN `src/services/operations.ts`: `pinFiles`, `templateScope`, `templateCheckInput(paths)`, `currentWorkspaceHash` pinned files (default empty set).
-- [ ] 4.12 GREEN `src/services/angular-templates.ts`: `templatesOwnedBy(files, context)`; test that an incoming-only `templateUrl` is not resolved. Verify, open PR 2a.
+- [x] 4.9 RED `test/plan-hash-unchanged.test.ts`: v2 and v3 plan-hash goldens for every existing kind captured on unmodified code, plus `currentWorkspaceHash` unchanged when no pinned files.
+- [x] 4.10 RED `test/operations-seams.test.ts`: `PlanOptions.pinFiles` runs inside the lock before `workspaceBefore` and merges into before/comparison/after snapshots; `currentWorkspaceHash` adds the hash of non-created planned files missing from the snapshot; `PlanMutation.templateScope` triggers the template check when non-empty and rename behavior is unchanged.
+- [x] 4.11 GREEN `src/services/operations.ts`: `pinFiles`, `templateScope`, `templateCheckInput(paths)`, `currentWorkspaceHash` pinned files (default empty set).
+- [x] 4.12 GREEN `src/services/angular-templates.ts`: `templatesOwnedBy(files, context)`; test that an incoming-only `templateUrl` is not resolved. Verify, open PR 2a.
 
 ## PR 2b: `prepareResolveConflicts` (~620, base 2a)
 
