@@ -19,6 +19,8 @@ import {
   persistOperationPlan,
 } from "../src/services/operation-plan-file.js";
 import type { TemplateDiagnostics } from "../src/services/angular-template-typecheck.js";
+import { prepareResolveConflicts } from "../src/services/conflict-resolution-operation.js";
+import { parseConflicts } from "../src/services/git-conflict-markers.js";
 import {
   applyOperation,
   clearOperationsForTests,
@@ -243,6 +245,43 @@ describe("persisted operation plans", () => {
     });
     expect(replay).toMatchObject({ kind: "scaffold_class", idempotent_replay: true });
     expect((await inspectPersistedPlan(planFile)).status).toBe("applied");
+  });
+
+  it("persists and applies a conflict resolution plan, and rejects an unknown kind", async () => {
+    const conflicted =
+      "<<<<<<< HEAD\nexport const z = 1;\n=======\nexport const z = 2;\n>>>>>>> feature\n";
+    const { fixture, stateDirectory } = await setup();
+    await fixture.write("src/z.ts", conflicted);
+    const parsed = parseConflicts(conflicted, "src/z.ts");
+    const hunkId = parsed.status === "conflicted" ? parsed.hunks[0]!.id : "";
+    const { operation } = await prepareResolveConflicts({
+      projectRoot: fixture.root,
+      resolutions: [{ hunk_id: hunkId, choice: "incoming" }],
+    });
+    const planFile = await persistOperationPlan(operation.operation_id, { stateDirectory });
+    const envelope = JSON.parse(await readFile(planFile, "utf8")) as PlanEnvelope;
+    expect(envelope.operation.kind).toBe("resolve_conflicts");
+
+    await writeFile(
+      planFile,
+      JSON.stringify({
+        ...envelope,
+        operation: { ...envelope.operation, kind: "resolve_conflict" },
+      }),
+      { mode: 0o600 },
+    );
+    clearOperationsForTests();
+    await expect(
+      applyPersistedOperation(planFile, operation.plan_hash, { stateDirectory }),
+    ).rejects.toThrow();
+    expect(await fixture.read("src/z.ts")).toBe(conflicted);
+
+    await writeFile(planFile, `${JSON.stringify(envelope)}\n`, { mode: 0o600 });
+    const applied = await applyPersistedOperation(planFile, operation.plan_hash, {
+      stateDirectory,
+    });
+    expect(applied).toMatchObject({ kind: "resolve_conflicts", idempotent_replay: false });
+    expect(await fixture.read("src/z.ts")).toBe("export const z = 2;\n");
   });
 
   it("rejects a wrong reviewed hash and corrupted bytes without writing", async () => {
