@@ -8,10 +8,36 @@ export const MAX_COMPILER_MAJOR = 22;
 /** Resolves `request` the way the project's own tooling would, or `undefined` when absent. */
 export function resolveFrom(tsConfigFilePath: string, request: string): string | undefined {
   try {
-    const resolved = createRequire(tsConfigFilePath).resolve(request);
-    return existsSync(resolved) ? resolved : undefined;
-  } catch {
-    return undefined;
+    return existing(createRequire(tsConfigFilePath).resolve(request));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ERR_INVALID_PACKAGE_CONFIG") return undefined;
+    return resolveFromInstalledPackage(path.dirname(tsConfigFilePath), request);
+  }
+}
+
+function existing(resolved: string): string | undefined {
+  return existsSync(resolved) ? resolved : undefined;
+}
+
+/**
+ * Node reads the project `package.json` while resolving, so one that is not valid JSON (conflict
+ * markers during a merge) fails every request. This finds the installed package by walking the
+ * ancestor `node_modules` directories, then resolves from that package's own valid manifest so
+ * its `exports` and `main` still apply. Read-only.
+ */
+function resolveFromInstalledPackage(startDir: string, request: string): string | undefined {
+  const segments = request.split("/");
+  const packageName = segments.slice(0, request.startsWith("@") ? 2 : 1).join("/");
+  for (let dir = startDir; ; dir = path.dirname(dir)) {
+    const manifestPath = path.join(dir, "node_modules", packageName, "package.json");
+    if (path.basename(dir) !== "node_modules" && existsSync(manifestPath)) {
+      try {
+        return existing(createRequire(manifestPath).resolve(request));
+      } catch {
+        return undefined;
+      }
+    }
+    if (dir === path.dirname(dir)) return undefined;
   }
 }
 

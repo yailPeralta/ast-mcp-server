@@ -118,6 +118,27 @@ const reasonOf = (tsconfig: string) => {
 };
 
 describe("preflightTemplateTypeCheck", () => {
+  it("validates the same toolchain while the project package.json has conflict markers", async () => {
+    const conflicted = '{\n<<<<<<< HEAD\n"name":"a"\n=======\n"name":"b"\n>>>>>>> feature\n}\n';
+    const { root, tsconfig } = await setup();
+    await writeFile(path.join(root, "package.json"), conflicted);
+    expect(preflightTemplateTypeCheck(tsconfig)).toEqual({
+      ok: true,
+      cliDir: path.join(root, "node_modules", "@angular", "compiler-cli"),
+      cliEntry: path.join(root, "node_modules", "@angular", "compiler-cli", "index.js"),
+    });
+
+    const nested = await setup({ rootTypescript: "5.5.4", cliTypescript: "5.9.3" });
+    await writeFile(path.join(nested.root, "package.json"), conflicted);
+    expect(preflightTemplateTypeCheck(nested.tsconfig).ok).toBe(true);
+
+    const outside = await setup({ cliLocation: "outside" });
+    await writeFile(path.join(outside.root, "package.json"), conflicted);
+    expect(reasonOf(outside.tsconfig)).toBe(
+      reasonOf((await setup({ cliLocation: "outside" })).tsconfig),
+    );
+  });
+
   it("accepts a consistent toolchain and returns the validated cli entry", async () => {
     const { root, tsconfig } = await setup();
     const result = preflightTemplateTypeCheck(tsconfig);
