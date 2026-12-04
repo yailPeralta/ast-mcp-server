@@ -178,11 +178,11 @@ Start: 2b. End: prepare tool registered, ADR/skill/README/CHANGELOG shipped, rea
 
 ### Unit 6b: docs, ADR, skill
 
-- [ ] 6.7 RED docs test: README and skill describe `markers_only` coverage, complete coverage, gate strengths, tsconfig manual resolution, and contain no uncited savings claim.
-- [ ] 6.8 GREEN `docs/adr/0018-filesystem-only-conflict-resolution.md` (markers-only, no subprocess keeps invariant 8, pinned files outside snapshot, complete coverage, tsconfig stays inventory-only).
-- [ ] 6.9 GREEN README sections for both tools; `skills/structural-code-editing/**` (SKILL.md, references) with the get-then-resolve workflow; bump skill version only if the installer fixtures require it (follow the 0.17.0 predecessor procedure).
-- [ ] 6.10 GREEN `CHANGELOG.md` Unreleased: two tools, `resolve_conflicts` kind, digest re-baselines, markers-only limitation, A/B reference from `docs/spikes/conflict-token-ab.md`.
-- [ ] 6.11 Update spec sync: tick scenarios in the four delta specs.
+- [x] 6.7 RED docs test: README and skill describe `markers_only` coverage, complete coverage, gate strengths, tsconfig manual resolution, and contain no uncited savings claim.
+- [x] 6.8 GREEN `docs/adr/0018-filesystem-only-conflict-resolution.md` (markers-only, no subprocess keeps invariant 8, pinned files outside snapshot, complete coverage, tsconfig stays inventory-only).
+- [x] 6.9 GREEN README sections for both tools; `skills/structural-code-editing/**` (SKILL.md, references) with the get-then-resolve workflow; bump skill version only if the installer fixtures require it (follow the 0.17.0 predecessor procedure).
+- [x] 6.10 GREEN `CHANGELOG.md` Unreleased: two tools, `resolve_conflicts` kind, digest re-baselines, markers-only limitation, A/B reference from `docs/spikes/conflict-token-ab.md`.
+- [x] 6.11 Update spec sync: tick scenarios in the four delta specs. (The delta specs carry no checkbox syntax, so nothing is edited there; scenario coverage is by `test/resolve-conflicts.test.ts`, `test/conflict-resolution-operation.test.ts`, the catalog/Harness tests and `test/conflict-docs.test.ts`.)
 
 ### Unit 6c: real-project canary (gate before opening PR 2c)
 

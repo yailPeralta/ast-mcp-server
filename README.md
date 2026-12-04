@@ -35,6 +35,7 @@ This MCP server gives the agent structural code tools in addition to generic fil
 | Understand symbol impact       | `ast_get_impact`           | Bounded direct/transitive compiler-backed relationships     |
 | Select affected tests          | `ast_find_test_candidates` | Whole candidate proofs from incoming compiler relationships |
 | List git conflict hunks        | `ast_get_conflicts`        | Marker hunks labelled current/incoming, by file inspection  |
+| Resolve git conflict hunks     | `ast_resolve_conflicts`    | A reviewed, gated plan with one explicit choice per hunk    |
 | Rename a symbol everywhere     | `ast_rename_symbol`        | A reviewed project-wide rename plan                         |
 | Change one implementation      | `ast_replace_symbol_body`  | A body-only plan that preserves the declaration             |
 
@@ -49,7 +50,7 @@ Reads can start with a bounded file slice, a compact outline, or exact source on
 - Use `ast_get_symbol_source` when one declaration or implementation is the required evidence.
 - Use `ast_get_impact` when the exact symbol is known and bounded direct/transitive compiler relationships are needed. Check `coverage`, `work`, `truncation`, `incomplete`, and `proven_empty`; this is read-only evidence, not a mutation plan.
 - Use `ast_find_test_candidates` when an exact symbol should map to conservative tests. It admits only complete incoming `reference`, `import`, `export`, `extends`, `implements`, and `call` evidence, returns whole paths, and never executes tests.
-- Use `ast_get_conflicts` to list git conflict hunks during a merge, rebase, cherry-pick, revert or am. It is read-only, optional and batch-readable, and it never runs git.
+- Use `ast_get_conflicts` to list git conflict hunks during a merge, rebase, cherry-pick, revert or am. It is read-only, optional and batch-readable, and it never runs git. Pass its hunk ids to `ast_resolve_conflicts` to prepare a resolution plan.
 
 `snapshot_state: "fresh"` means that the returned file bytes match the synchronized compiler snapshot. The separate `freshness` object describes the project/session state and preserves causes such as source changes or watcher failure. Neither field means that the project has zero TypeScript diagnostics; use `ast_get_diagnostics` for compiler errors and warnings.
 
@@ -57,7 +58,24 @@ Reads can start with a bounded file slice, a compact outline, or exact source on
 
 `ast_get_conflicts` finds conflict markers by reading files and the fixed `.git` state names. It never spawns git and never reads the index. Hunks are labelled by marker position, `current` first and `incoming` second, plus the repository operation. Under a rebase, `current` is the upstream (onto) side and `incoming` is the commit being replayed. Page size defaults to 20 hunks, and a result that does not fit says how many hunks remain.
 
-Coverage is always `markers_only`. Modify/delete conflicts, binary conflicts without markers, and other conflicts without markers can be missed, so an empty list is not proof that nothing conflicts. `zdiff3` hunks are reported as style `diff3`. Lockfiles, generated files, tsconfig files, binaries and unsupported types are listed with a hint and no hunks. Resolution is a separate, later tool.
+Coverage is always `markers_only`. Modify/delete conflicts, binary conflicts without markers, and other conflicts without markers can be missed, so an empty list is not proof that nothing conflicts. `zdiff3` hunks are reported as style `diff3`. Lockfiles, generated files, tsconfig files, binaries and unsupported types are listed with a hint and no hunks. Resolution is the separate `ast_resolve_conflicts` tool.
+
+#### Git conflict resolution
+
+`ast_resolve_conflicts` prepares one hash-bound plan from `{ hunk_id, choice, text? }` resolutions, where `choice` is `current`, `incoming`, `both_current_first`, `both_incoming_first` or `custom` (`custom` needs `text`; no other choice accepts it). Hunk ids come from `ast_get_conflicts`. Nothing is applied implicitly, and the tool never runs git or stages anything. Review the preview, then apply the returned `operation_id` and `plan_hash` with `ast_apply_operation`; stage the files yourself afterwards.
+
+Coverage is complete: every hunk of every resolvable conflicted file in the workspace needs exactly one resolution, and no partial plan exists. A missing resolution, a truncated walk or a malformed conflicted program file stops the prepare. Because detection is by markers (`markers_only`), a conflict without markers is never part of a plan.
+
+Each file in `resolution.files[].checks[]` reports the gate that ran and its strength:
+
+| File type       | Gate                     | Strength      | Meaning                                                           |
+| --------------- | ------------------------ | ------------- | ----------------------------------------------------------------- |
+| TypeScript/TSX  | `typescript_diagnostics` | `compiler`    | New compiler errors give a blocked plan unless `allow_new_errors` |
+| Angular `.html` | `angular_template_check` | `advisory`    | Weaker than the compiler gate; reported as `template_diagnostics` |
+| JSON            | `json_parse`             | `syntax_only` | Strict parse with no duplicate key; no semantic check runs        |
+| Every file      | `byte_confinement`       | `structural`  | Only the marker regions changed; no marker text remains           |
+
+The template check blocks only with `block_on_template_errors`, and a JSON failure throws `MUTATION_BLOCKED` with no plan. tsconfig files, lockfiles, generated files, binaries and unsupported types are inventory-only: resolve them manually (regenerate a lockfile with the package manager after merging `package.json`). See `docs/adr/0018-filesystem-only-conflict-resolution.md`.
 
 ### Trust, freshness and completeness
 
