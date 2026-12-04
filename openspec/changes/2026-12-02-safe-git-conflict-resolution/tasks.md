@@ -169,26 +169,26 @@ Start: 2b. End: prepare tool registered, ADR/skill/README/CHANGELOG shipped, rea
 
 ### Unit 6: tool, schema, pins
 
-- [ ] 6.1 RED `test/resolve-conflicts.test.ts`: strict nested input (`additionalProperties:false`), 1..2000 resolutions, defaults false, output carries `resolution.files[].checks[]`, missing root errors.
-- [ ] 6.2 RED non-Linux catalog: `ast_resolve_conflicts` present, `ast_apply_operation` absent; the three existing prepare tool contracts unchanged.
-- [ ] 6.3 GREEN `src/tools/resolve_conflicts.ts`, `ResolveConflictsOutputSchema` in `src/tools/operation-schema.ts` (shared `PreparedOperationOutputSchema` enum untouched), register in `src/tools/catalog.ts`.
-- [ ] 6.4 RED update counts in `test/tool-catalog.test.ts`, `test/mcp.integration.test.ts`, `test/batch.test.ts`, `test/agent-targets.test.ts`, `test/declared-tool-contracts.test.ts`.
-- [ ] 6.5 GREEN re-pin the three digest literals and declared-contracts fixture; canary pin from its own guard=allow run; update `scripts/mcp-smoke.mjs`.
-- [ ] 6.6 Silent-drift and declaration-lifecycle tests stay green.
+- [x] 6.1 RED `test/resolve-conflicts.test.ts`: strict nested input (`additionalProperties:false`), 1..2000 resolutions, defaults false, output carries `resolution.files[].checks[]`, missing root errors.
+- [x] 6.2 RED non-Linux catalog: `ast_resolve_conflicts` present, `ast_apply_operation` absent; the three existing prepare tool contracts unchanged.
+- [x] 6.3 GREEN `src/tools/resolve_conflicts.ts`, `ResolveConflictsOutputSchema` in `src/tools/operation-schema.ts` (shared `PreparedOperationOutputSchema` enum untouched), register in `src/tools/catalog.ts`.
+- [x] 6.4 RED update counts in `test/tool-catalog.test.ts`, `test/mcp.integration.test.ts`, `test/batch.test.ts`, `test/agent-targets.test.ts`, `test/declared-tool-contracts.test.ts`.
+- [x] 6.5 GREEN re-pin the three digest literals and declared-contracts fixture; canary pin from its own guard=allow run; update `scripts/mcp-smoke.mjs`.
+- [x] 6.6 Silent-drift and declaration-lifecycle tests stay green.
 
 ### Unit 6b: docs, ADR, skill
 
-- [ ] 6.7 RED docs test: README and skill describe `markers_only` coverage, complete coverage, gate strengths, tsconfig manual resolution, and contain no uncited savings claim.
-- [ ] 6.8 GREEN `docs/adr/0018-filesystem-only-conflict-resolution.md` (markers-only, no subprocess keeps invariant 8, pinned files outside snapshot, complete coverage, tsconfig stays inventory-only).
-- [ ] 6.9 GREEN README sections for both tools; `skills/structural-code-editing/**` (SKILL.md, references) with the get-then-resolve workflow; bump skill version only if the installer fixtures require it (follow the 0.17.0 predecessor procedure).
-- [ ] 6.10 GREEN `CHANGELOG.md` Unreleased: two tools, `resolve_conflicts` kind, digest re-baselines, markers-only limitation, A/B reference from `docs/spikes/conflict-token-ab.md`.
-- [ ] 6.11 Update spec sync: tick scenarios in the four delta specs.
+- [x] 6.7 RED docs test: README and skill describe `markers_only` coverage, complete coverage, gate strengths, tsconfig manual resolution, and contain no uncited savings claim.
+- [x] 6.8 GREEN `docs/adr/0018-filesystem-only-conflict-resolution.md` (markers-only, no subprocess keeps invariant 8, pinned files outside snapshot, complete coverage, tsconfig stays inventory-only).
+- [x] 6.9 GREEN README sections for both tools; `skills/structural-code-editing/**` (SKILL.md, references) with the get-then-resolve workflow; bump skill version only if the installer fixtures require it (follow the 0.17.0 predecessor procedure).
+- [x] 6.10 GREEN `CHANGELOG.md` Unreleased: two tools, `resolve_conflicts` kind, digest re-baselines, markers-only limitation, A/B reference from `docs/spikes/conflict-token-ab.md`.
+- [x] 6.11 Update spec sync: tick scenarios in the four delta specs. (The delta specs carry no checkbox syntax, so nothing is edited there; scenario coverage is by `test/resolve-conflicts.test.ts`, `test/conflict-resolution-operation.test.ts`, the catalog/Harness tests and `test/conflict-docs.test.ts`.)
 
 ### Unit 6c: real-project canary (gate before opening PR 2c)
 
-- [ ] 6.12 Copy `/home/yail/Documentos/agd-transportes-front` to a scratch dir (never edit the original; skip `node_modules` only if symlinked). Inject a synthetic conflict in one `.ts` and one `.html` file plus a conflicted `package.json` and `package-lock.json`.
-- [ ] 6.13 Run `ast_get_conflicts` against the copy (built server): assert classes, `resolvable` flags, roles `none_detected`, `scan.truncated=false`, `.git` bytes unchanged; then `ast_resolve_conflicts` prepare only on the copy and record gates and any `template_diagnostics`.
-- [ ] 6.14 Record results in Engram `sdd/2026-12-02-safe-git-conflict-resolution/canary` and the PR 2c body; a failure stops the PR. Verify all gates, open PR 2c with `Closes #<tracker>`.
+- [x] 6.12 Copy `/home/yail/Documentos/agd-transportes-front` to a scratch dir (never edit the original; skip `node_modules` only if symlinked). Inject a synthetic conflict in one `.ts` and one `.html` file plus a conflicted `package.json` and `package-lock.json`.
+- [x] 6.13 Run `ast_get_conflicts` against the copy (built server): assert classes, `resolvable` flags, roles `none_detected`, `scan.truncated=false`, `.git` bytes unchanged; then `ast_resolve_conflicts` prepare only on the copy and record gates and any `template_diagnostics`. (Known limitation found here: a conflicted `package.json` turns the template into `resolvable:false`/`outside_template_evidence`; accepted for this slice and tracked in #581.)
+- [x] 6.14 Record results in Engram `sdd/2026-12-02-safe-git-conflict-resolution/canary` and the PR 2c body; a failure stops the PR. Verify all gates, open PR 2c with `Closes #<tracker>`.
 
 ## Order and parallelism
 

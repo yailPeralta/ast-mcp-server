@@ -1978,7 +1978,7 @@ export class AComponent { title = "x"; }
     const baselineTools = (await client.listTools()).tools
       .filter(({ name }) => name !== "ast_apply_operation")
       .sort((a, b) => a.name.localeCompare(b.name));
-    expect(guardedTools).toHaveLength(16);
+    expect(guardedTools).toHaveLength(17);
     expect(JSON.stringify(guardedTools)).toBe(JSON.stringify(baselineTools));
 
     // Reads, prepare, and preview still work on the guarded surface.

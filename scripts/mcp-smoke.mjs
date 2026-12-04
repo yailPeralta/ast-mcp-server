@@ -106,11 +106,12 @@ try {
   const listed = await client.listTools();
   const names = listed.tools.map((tool) => tool.name).sort();
   if (
-    names.length !== 17 ||
+    names.length !== 18 ||
     !names.includes("ast_list_files") ||
     !names.includes("ast_get_project_status") ||
     !names.includes("ast_get_file") ||
     !names.includes("ast_get_conflicts") ||
+    !names.includes("ast_resolve_conflicts") ||
     !names.includes("ast_explore") ||
     !names.includes("ast_get_impact") ||
     !names.includes("ast_find_test_candidates") ||

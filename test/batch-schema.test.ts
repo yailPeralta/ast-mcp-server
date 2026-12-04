@@ -26,7 +26,7 @@ describe("catalog-backed production projections", () => {
       excluded: expect.any(Array),
     });
     expect(toolCatalog.batch.read).toHaveLength(9);
-    expect(toolCatalog.batch.prepare).toHaveLength(3);
+    expect(toolCatalog.batch.prepare).toHaveLength(4);
     expect(toolCatalog.batch.excluded).toHaveLength(5);
   });
 

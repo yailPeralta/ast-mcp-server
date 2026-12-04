@@ -4,7 +4,7 @@ description: "Trigger: navegar, analizar o editar TypeScript/JavaScript con el c
 license: "ISC"
 metadata:
   author: "yail"
-  version: "4.10.0"
+  version: "4.11.0"
   hermes:
     tags: ["typescript", "javascript", "ast", "refactoring", "mcp"]
     homepage: "https://github.com/yailPeralta/ast-mcp-server"
@@ -67,6 +67,18 @@ Limits to state when reporting:
 - `ast_get_impact`, `ast_find_test_candidates` and the `ast_explore` call spines stay compiler-only: they never contain a template usage. Rename blocks on its own evidence, independently of these tools.
 - The `diagnostics` field stays TypeScript-only. When a rename edits a template, the plan also carries `template_diagnostics`, a best-effort template type-check delta (`status`, `reason`, `added`, `removed`, `added_errors`) from the project's own `@angular/compiler-cli`; it is absent for non-Angular projects and for renames that edit no template. `completed` is the only status with data; `unavailable` (`compiler_cli_missing`, `compiler_unsupported`, `typescript_incompatible`) and `unfinished` (`work_exhausted`, `deadline`, `check_failed`) mean unknown, so run the project's build or tests before applying. `block_on_template_errors` (default `false`) blocks only a `completed` delta with `added_errors`, and `allow_new_errors` waives it. `template_diagnostics[].file` is relative to the directory of the tsconfig, while `diagnostics[].file` is relative to `project_root`. `@angular/compiler-cli` is not a declared peer and must resolve from the project, otherwise the status is `unavailable/compiler_cli_missing`. Template-editing renames persist as plan schema v3, which is rejected on import after a downgrade.
 - Detection uses the user's own `@angular/compiler`, never a bundled one. It is an optional peer (`>=18.0.0 <23.0.0`) that the project already installs with Angular. If it is missing or out of range, coverage is `unfinished` and rename is blocked. Yarn PnP projects without `node_modules` resolve nothing and report `unfinished`.
+
+## Git conflict resolution
+
+Use this workflow during a merge, rebase, cherry-pick, revert or am, only when `ast_get_conflicts` and `ast_resolve_conflicts` are listed.
+
+1. Call `ast_get_conflicts`. Coverage is always `markers_only`: modify/delete and marker-less conflicts are not detected, so an empty list is not proof that nothing conflicts. `current` is the first marker section and `incoming` the second; under a rebase `current` is the upstream side. A `suggestion` is advice, never a decision.
+2. Page through every hunk (`has_more`, `next_offset`) and decide a `choice` for each one: `current`, `incoming`, `both_current_first`, `both_incoming_first`, or `custom` with `text`.
+3. Call `ast_resolve_conflicts` with one resolution for every hunk of every resolvable conflicted file in the workspace. There is no partial plan: a missing resolution, a truncated walk or a malformed conflicted program file stops the prepare.
+4. Read `resolution.files[].checks[]` before applying. `typescript_diagnostics` is `compiler`, `angular_template_check` is `advisory` (read `template_diagnostics`), `json_parse` is `syntax_only` (no semantic check ran) and `byte_confinement` is `structural`. New TypeScript errors give a blocked plan; do not set `allow_new_errors` without review.
+5. Review the preview, then apply the exact `operation_id` and `plan_hash` with `ast_apply_operation`. Neither tool runs git; stage the files with `git add` yourself and run the project's gate.
+
+tsconfig files, lockfiles, generated files, binaries and unsupported types are listed but not resolvable: resolve them manually (regenerate a lockfile with the package manager after `package.json` is merged). `STALE_WORKSPACE` means a hunk id no longer matches; read the conflicts again.
 
 ## Contributor contract
 

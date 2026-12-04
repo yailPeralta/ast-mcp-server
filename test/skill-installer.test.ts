@@ -107,6 +107,13 @@ const publishedBundleFixtures = [
     operationsFixture: "0.18.0",
     operationsSha256: "363ccb2332a42c68f21073a568a96d3000eff98954eaebff3d92e65d87c4f14c",
   },
+  {
+    npmVersions: ["0.20.0", "0.20.1", "0.20.2", "0.20.3", "0.20.4", "0.21.0", "0.21.1"],
+    skillVersion: "4.10.0",
+    skillSha256: "585f5cbda251cdbe2c8f97deb51ca0324b6c717da28eab0f2d77bb9681c243e4",
+    operationsFixture: "0.20.0",
+    operationsSha256: "aaec2b0545983b112b6597d88eee1d00ff53ed2762bc86c1c4d487e932bd9ce9",
+  },
 ] as const;
 
 async function archivedFixture(name: string): Promise<string> {

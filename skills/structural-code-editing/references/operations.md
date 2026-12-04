@@ -17,6 +17,7 @@ El setup falla cerrado ante un registro `ast` conflictivo. No borrar ni reemplaz
 | Encontrar declaraciones         | `ast_search_symbols`; reutilizar `selector` como `symbol_path`               |
 | Usos, impacto y tests           | `ast_find_references`, `ast_get_impact` y `ast_find_test_candidates`         |
 | Comprobar errores               | `ast_get_diagnostics` antes y después del cambio                             |
+| Conflictos de git               | `ast_get_conflicts`; resolver con `ast_resolve_conflicts` (ver abajo)        |
 
 Preferir `file_path` relativo; un suffix ambiguo debe devolver candidatos. `ast_get_file` solo admite archivos del tsconfig activo y `snapshot_state: "fresh"` no implica cero diagnostics. `ast_explore` es read-only: revisar `budget`, `completeness`, `unresolved` y `truncation`; sus `call_spines` son recorridos estáticos, no stacks de runtime.
 
@@ -53,6 +54,10 @@ Nunca reconstruir contenido desde el diff: apply usa las postimages retenidas y 
 ### Scaffold
 
 `ast_scaffold_class` crea únicamente un `.ts`/`.tsx` ausente con una clase estructurada y al menos un método. Revisar el diff desde `/dev/null`, `pending_methods` y diagnostics; aplicar y completar cada método con `ast_replace_symbol_body`. Un target existente, fuera del proyecto o con parent simbólico debe fallar, no activar un fallback textual.
+
+### Git conflicts
+
+`ast_resolve_conflicts` prepares (never applies) one plan with an explicit `choice` for every hunk listed by `ast_get_conflicts`, then `ast_apply_operation` applies it with the exact `operation_id` and `plan_hash`. Coverage is `markers_only` and the plan is complete or absent. Review `resolution.files[].checks[]` (`compiler`, `advisory`, `syntax_only`, `structural`) and stage the files yourself. See the "Git conflict resolution" section of `SKILL.md`.
 
 ## Seguridad, errores y límites
 

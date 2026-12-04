@@ -59,11 +59,12 @@ const EXPECTED_TOOLS = Object.freeze([
   "ast_rename_symbol",
   "ast_replace_symbol_body",
   "ast_scaffold_class",
+  "ast_resolve_conflicts",
   "ast_get_operation_preview",
   "ast_apply_operation",
 ]);
 const EXPECTED_TOOLS_LIST_SHA256 =
-  "db04f53711215966d42575c2a4b79a592dba0fef2086e8545044dd8303b9bcaa";
+  "68012de580f94923994d268eeeec578f257fd73da369c72645b6f4b739271a36";
 
 export async function copyRegistryConsumerRunner(targetRoot) {
   const copiedRunner = path.join(targetRoot, "registry-consumer-smoke.mjs");
@@ -890,7 +891,7 @@ async function runInner(
       JSON.stringify(toolNames) !== JSON.stringify(EXPECTED_TOOLS) ||
       toolInventorySha256 !== EXPECTED_TOOLS_LIST_SHA256
     ) {
-      fail("exact 17-tool inventory or metadata does not match.");
+      fail("exact 18-tool inventory or metadata does not match.");
     }
     const status = structured(
       await defaultConnection.client.callTool({
@@ -1002,6 +1003,7 @@ async function runInner(
     await preparePreviewApplyReplay(
       defaultConnection.client,
       "ast_scaffold_class",
+      "ast_resolve_conflicts",
       {
         project_root: projectRoot,
         file_path: "src/value-service.ts",

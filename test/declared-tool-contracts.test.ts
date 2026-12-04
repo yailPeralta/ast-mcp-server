@@ -38,6 +38,17 @@ describe("declared tool contracts fixture", () => {
     expect(Object.keys(fixture).sort()).toEqual(["baseline", "tools"]);
   });
 
+  it("declares both conflict tools as additions over the public baseline", async () => {
+    const source = await readFile(SMOKE_PATH, "utf8");
+    const match = /const ADDED_TOOLS = Object\.freeze\(\[([^\]]*)\]\)/u.exec(source);
+    expect(match?.[1]?.match(/"([^"]+)"/gu)).toEqual([
+      '"ast_get_conflicts"',
+      '"ast_resolve_conflicts"',
+    ]);
+    const fixture = await readFixture();
+    expect(Object.keys(fixture.tools)).not.toContain("ast_resolve_conflicts");
+  });
+
   it("fixture entries are semanticSchema fixed points", async () => {
     const fixture = await readFixture();
     for (const [name, entry] of Object.entries(fixture.tools)) {

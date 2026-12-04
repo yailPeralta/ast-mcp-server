@@ -167,11 +167,12 @@ const EXPECTED_TOOL_NAMES = Object.freeze([
   "ast_rename_symbol",
   "ast_replace_symbol_body",
   "ast_scaffold_class",
+  "ast_resolve_conflicts",
   "ast_get_operation_preview",
   "ast_apply_operation",
 ]);
 const EXPECTED_TOOLS_LIST_SHA256 =
-  "b317890ce32b8c7fa2ab232941481a055a682934e6dda08e775176278bed69c4";
+  "7e1695aae065409d09740e870dcff4048ccbf9bbeaef971208417c05d4d08dc1";
 
 function fail(message) {
   throw new Error(message);
