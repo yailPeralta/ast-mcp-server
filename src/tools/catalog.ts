@@ -15,6 +15,7 @@ import { toolDescriptor as getSymbolSource } from "./get_symbol_source.js";
 import { toolDescriptor as listFiles } from "./list_files.js";
 import { toolDescriptor as renameSymbol } from "./rename_symbol.js";
 import { toolDescriptor as replaceSymbolBody } from "./replace_symbol_body.js";
+import { toolDescriptor as resolveConflicts } from "./resolve_conflicts.js";
 import { toolDescriptor as scaffoldClass } from "./scaffold_class.js";
 import { toolDescriptor as searchSymbols } from "./search_symbols.js";
 
@@ -142,6 +143,7 @@ export const toolCatalog = defineToolCatalog([
   renameSymbol,
   replaceSymbolBody,
   scaffoldClass,
+  resolveConflicts,
   getOperationPreview,
   applyOperation,
 ] as const);

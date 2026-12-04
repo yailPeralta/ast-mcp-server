@@ -77,6 +77,37 @@ export const RenameOperationOutputSchema = PreparedOperationOutputSchema.extend(
   template_diagnostics: TemplateDiagnosticsSchema.optional(),
 });
 
+const GateCheckSchema = z
+  .object({
+    gate: z.enum([
+      "typescript_diagnostics",
+      "angular_template_check",
+      "json_parse",
+      "byte_confinement",
+    ]),
+    strength: z.enum(["compiler", "advisory", "syntax_only", "structural"]),
+  })
+  .strict();
+
+/** Only `ast_resolve_conflicts` carries a resolution report; the shared kind enum stays untouched. */
+export const ResolveConflictsOutputSchema = PreparedOperationOutputSchema.extend({
+  kind: z.literal("resolve_conflicts"),
+  template_diagnostics: TemplateDiagnosticsSchema.optional(),
+  resolution: z
+    .object({
+      files: z.array(
+        z
+          .object({
+            file: z.string(),
+            hunks_resolved: z.number().int().min(1),
+            checks: z.array(GateCheckSchema).min(1),
+          })
+          .strict(),
+      ),
+    })
+    .strict(),
+});
+
 /** The one place that turns the record shape (`addedErrors`) into the wire shape. */
 export function toTemplateDiagnosticsOutput(
   delta: TemplateDiagnostics,

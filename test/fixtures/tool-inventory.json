@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "tools_list_sha256": "db04f53711215966d42575c2a4b79a592dba0fef2086e8545044dd8303b9bcaa",
+  "tools_list_sha256": "68012de580f94923994d268eeeec578f257fd73da369c72645b6f4b739271a36",
   "names": [
     "ast_list_files",
     "ast_get_project_status",
@@ -17,6 +17,7 @@
     "ast_rename_symbol",
     "ast_replace_symbol_body",
     "ast_scaffold_class",
+    "ast_resolve_conflicts",
     "ast_get_operation_preview",
     "ast_apply_operation"
   ]

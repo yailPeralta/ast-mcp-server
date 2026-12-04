@@ -169,12 +169,12 @@ Start: 2b. End: prepare tool registered, ADR/skill/README/CHANGELOG shipped, rea
 
 ### Unit 6: tool, schema, pins
 
-- [ ] 6.1 RED `test/resolve-conflicts.test.ts`: strict nested input (`additionalProperties:false`), 1..2000 resolutions, defaults false, output carries `resolution.files[].checks[]`, missing root errors.
-- [ ] 6.2 RED non-Linux catalog: `ast_resolve_conflicts` present, `ast_apply_operation` absent; the three existing prepare tool contracts unchanged.
-- [ ] 6.3 GREEN `src/tools/resolve_conflicts.ts`, `ResolveConflictsOutputSchema` in `src/tools/operation-schema.ts` (shared `PreparedOperationOutputSchema` enum untouched), register in `src/tools/catalog.ts`.
-- [ ] 6.4 RED update counts in `test/tool-catalog.test.ts`, `test/mcp.integration.test.ts`, `test/batch.test.ts`, `test/agent-targets.test.ts`, `test/declared-tool-contracts.test.ts`.
-- [ ] 6.5 GREEN re-pin the three digest literals and declared-contracts fixture; canary pin from its own guard=allow run; update `scripts/mcp-smoke.mjs`.
-- [ ] 6.6 Silent-drift and declaration-lifecycle tests stay green.
+- [x] 6.1 RED `test/resolve-conflicts.test.ts`: strict nested input (`additionalProperties:false`), 1..2000 resolutions, defaults false, output carries `resolution.files[].checks[]`, missing root errors.
+- [x] 6.2 RED non-Linux catalog: `ast_resolve_conflicts` present, `ast_apply_operation` absent; the three existing prepare tool contracts unchanged.
+- [x] 6.3 GREEN `src/tools/resolve_conflicts.ts`, `ResolveConflictsOutputSchema` in `src/tools/operation-schema.ts` (shared `PreparedOperationOutputSchema` enum untouched), register in `src/tools/catalog.ts`.
+- [x] 6.4 RED update counts in `test/tool-catalog.test.ts`, `test/mcp.integration.test.ts`, `test/batch.test.ts`, `test/agent-targets.test.ts`, `test/declared-tool-contracts.test.ts`.
+- [x] 6.5 GREEN re-pin the three digest literals and declared-contracts fixture; canary pin from its own guard=allow run; update `scripts/mcp-smoke.mjs`.
+- [x] 6.6 Silent-drift and declaration-lifecycle tests stay green.
 
 ### Unit 6b: docs, ADR, skill
 
