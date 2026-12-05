@@ -1003,7 +1003,6 @@ async function runInner(
     await preparePreviewApplyReplay(
       defaultConnection.client,
       "ast_scaffold_class",
-      "ast_resolve_conflicts",
       {
         project_root: projectRoot,
         file_path: "src/value-service.ts",
