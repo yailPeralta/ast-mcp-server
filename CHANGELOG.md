@@ -8,7 +8,17 @@ Incompatible changes to a documented contract are listed under `### Breaking` in
 
 ## [Unreleased]
 
-## [0.22.0] — not yet published (2026-12-04)
+## [0.22.1] — not yet published (2026-12-04)
+
+### Fixed
+
+- The registry consumer smoke used by the release `verify-next` step and by `yarn test:local-registry` no longer passes a stray `"ast_resolve_conflicts"` argument to the `ast_scaffold_class` preview/apply replay. The extra argument shifted every later one, so the replay stopped with `ast_scaffold_class requires an absolute project root for no-write verification` before the remaining consumer checks ran. Only the verifier changes; the package content is the same as `0.22.0` (#592).
+
+## [0.22.0] — published to `next`, verification failed, not promoted (2026-12-04)
+
+### Release status
+
+- npm published these immutable bytes under `next` with provenance and the expected Git commit (`ee8b0a8206559beca5cb8a98b3aecbacbb0b833b`, integrity `sha512-nMsGxAkPetU3aHL1MUFEmr8MgkbvfJSG2xRiZkbxZMtkjhJHo81rmi0/1VIOT41u0QftHZCHPmAEhxB3Ir7Zcw==`, publish run `47453086378`). Public-registry verification (run `47453501848`) then failed in the registry consumer smoke at the `ast_scaffold_class` replay, because of a defect in the verifier and not in the published package (#592). `0.22.1` supersedes `0.22.0` on `next`; `0.22.0` was not promoted to `latest`, tagged in Git, or released on GitHub.
 
 ### Added
 
