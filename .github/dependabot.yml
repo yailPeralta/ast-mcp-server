@@ -15,6 +15,9 @@ updates:
     ignore:
       - dependency-name: prettier
         versions: ["3.10.2"]
+      # typescript-eslint admits typescript >=4.8.4 <6.1.0; anything newer fails Yarn peer validation (#604).
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
     groups:
       production-dependencies:
         dependency-type: production
