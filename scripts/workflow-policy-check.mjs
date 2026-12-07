@@ -12,19 +12,19 @@ const REVIEWED_ACTION_REVISIONS = new Map([
   ["actions/checkout", { revision: "3d3c42e5aac5ba805825da76410c181273ba90b1", version: "v7.0.1" }],
   [
     "actions/setup-node",
-    { revision: "949feb2413d6458794dcd2491c4babbbce0c15c1", version: "v7.1.0" },
+    { revision: "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", version: "v7.2.0" },
   ],
   [
     "actions/dependency-review-action",
-    { revision: "a1d282b36b6f3519aa1f3fc636f609c47dddb294", version: "v5.0.0" },
+    { revision: "bbc44d14a204704ccc493733616cd1e93a0321ec", version: "v5.0.1" },
   ],
   [
     "github/codeql-action/init",
-    { revision: "33d7b85da1a04171e211befe2c739303b9a4c066", version: "v4.39.3" },
+    { revision: "915412ff23e8b7659517e607487dbeae018f2934", version: "v4.39.5" },
   ],
   [
     "github/codeql-action/analyze",
-    { revision: "33d7b85da1a04171e211befe2c739303b9a4c066", version: "v4.39.3" },
+    { revision: "915412ff23e8b7659517e607487dbeae018f2934", version: "v4.39.5" },
   ],
   [
     "actions/upload-artifact",
