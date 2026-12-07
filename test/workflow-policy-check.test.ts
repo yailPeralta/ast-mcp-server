@@ -41,14 +41,14 @@ const checkoutStep =
   "          fetch-depth: 2\n" +
   "          persist-credentials: false\n";
 const packageManagerSetup =
-  "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n" +
+  "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n" +
   "        with:\n" +
   '          node-version: "24"\n';
 const gnuMvPreparation = "      - run: node scripts/ci-prepare-gnu-mv.mjs prepare\n";
 const install = "      - run: NODE_OPTIONS= yarn install --immutable\n";
 const bootstrapGates = `${gnuMvPreparation}      - run: NODE_OPTIONS= corepack enable\n${install}`;
 const fixtureSetup =
-  "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n" +
+  "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n" +
   "        with:\n" +
   '          node-version: "24.16.0"\n';
 const matrixSetup = fixtureSetup.replace('"24.16.0"', "${{ matrix.node }}");
@@ -346,7 +346,7 @@ describe("workflow policy check", () => {
       ...documents,
       "ci.yml": replaceRequired(
         ci,
-        "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: ${{ matrix.node }}\n      - run: NODE_OPTIONS= corepack enable\n",
+        "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version: ${{ matrix.node }}\n      - run: NODE_OPTIONS= corepack enable\n",
         "",
       ),
     };
@@ -355,7 +355,7 @@ describe("workflow policy check", () => {
     );
 
     const runtimeSetupAction =
-      "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n" +
+      "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n" +
       "        with:\n" +
       "          node-version: ${{ matrix.node }}\n";
     const withoutRuntimeSetup = replaceRequired(ci, runtimeSetupAction, "");
@@ -767,7 +767,7 @@ describe("workflow policy check", () => {
       ...documents,
       "security.yml": documents["security.yml"].replace(
         "      - uses: actions/dependency-review-action@",
-        "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n      - uses: actions/dependency-review-action@",
+        "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n      - uses: actions/dependency-review-action@",
       ),
     };
     expect(() => validateWorkflowPolicyDocuments(extraReviewedAction)).toThrow(/action chain/u);
@@ -792,17 +792,17 @@ describe("workflow policy check", () => {
     [
       "dependency review",
       "security.yml",
-      "actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0",
+      "actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1",
     ],
     [
       "CodeQL init",
       "security.yml",
-      "github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3",
+      "github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5",
     ],
     [
       "CodeQL analyze",
       "security.yml",
-      "github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3",
+      "github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5",
     ],
   ])("rejects a conditional skip on the %s action", async (_label, workflowName, marker) => {
     const documents = await loadWorkflowDocuments();
