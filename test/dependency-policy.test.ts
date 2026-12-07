@@ -50,11 +50,12 @@ it("locks patched transitives within every admitted parent range", async () => {
 
 it("pins minimatch above every admitted parent range as a documented advisory exception", async () => {
   // GHSA-g3hv-75wg-m249 is only fixed in minimatch >=11.0.1, and npm advisories
-  // 1251016, 1251034 and 1251035 only in >=11.0.8; no parent admits a 11.x range yet.
+  // 1251016, 1251034 and 1251035 only in >=11.0.8; @ts-morph/common still declares ^10.0.1,
+  // while the ESLint parents already admit 11.x.
   // The pin is admitted because every parent only calls
   // `minimatch(path, pattern)` or `new Minimatch(pattern, { dot: true }).match()`,
   // none of the API removed in 11 (makeRe, Minimatch#regexp, AST, maxExtglobRecursion).
-  // Drop the exception once the parents below declare a range that admits 11.
+  // Drop the exception once every parent below declares a range that admits 11.
   const [manifestBytes, lockBytes] = await Promise.all(
     ["package.json", "yarn.lock"].map((file) => readFile(path.join(repositoryRoot, file), "utf8")),
   );
@@ -75,10 +76,10 @@ it("pins minimatch above every admitted parent range as a documented advisory ex
   expect.soft(minimatchEntries).toEqual(["minimatch@npm:11.0.10"]);
 
   const parents = {
-    "@eslint/config-array": "npm:^10.2.4",
+    "@eslint/config-array": "npm:^11.0.5",
     "@ts-morph/common": "npm:^10.0.1",
-    "@typescript-eslint/typescript-estree": "npm:^10.2.2",
-    eslint: "npm:^10.2.6",
+    "@typescript-eslint/typescript-estree": "npm:^11.0.1",
+    eslint: "npm:^11.0.5",
   };
   for (const [name, range] of Object.entries(parents)) {
     const entry = Object.entries(lock).find(([key]) =>
@@ -108,7 +109,7 @@ it("admits the patched Hono and Vitest family without installation-policy except
     const entries = Object.entries(lock).filter(([key]) =>
       key.split(", ").some((selector) => selector.startsWith(`${name}@npm:`)),
     );
-    const version = name === "hono" ? "4.13.16" : "5.1.0";
+    const version = name === "hono" ? "4.13.16" : "5.1.2";
     expect.soft(entries, name).toHaveLength(1);
     expect
       .soft(entries[0]?.[1], name)
