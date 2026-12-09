@@ -98,7 +98,15 @@ export async function runPublicationPrimitive(
       failure = new Error(message, cause === undefined ? undefined : { cause });
       child.kill("SIGKILL");
     };
-    const timeout = setTimeout(() => fail("Publication primitive timed out"), 5_000);
+    // Timers run before pending I/O, so a parent blocked past the budget would see the timer
+    // before the child's exit. Defer the verdict one turn so a child that already finished wins.
+    let pendingTimeout: NodeJS.Immediate | undefined;
+    const timeout = setTimeout(() => {
+      pendingTimeout = setImmediate(() => {
+        if (child.exitCode === null && child.signalCode === null)
+          fail("Publication primitive timed out");
+      });
+    }, 5_000);
     child.stderr!.on("data", (chunk: Buffer) => {
       stderrBytes += chunk.byteLength;
       if (stderrBytes > 4_096) fail("Publication primitive stderr exceeded limit");
@@ -106,6 +114,7 @@ export async function runPublicationPrimitive(
     child.on("error", (error) => fail("Publication primitive unavailable", error));
     child.on("close", (code, signal) => {
       clearTimeout(timeout);
+      clearImmediate(pendingTimeout);
       if (failure) reject(failure);
       else if (code === 0 && signal === null) resolve();
       else reject(new Error(`Publication primitive failed (${signal ?? code ?? "unknown"})`));
