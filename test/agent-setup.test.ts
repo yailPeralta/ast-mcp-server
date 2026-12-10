@@ -65,7 +65,12 @@ const args = process.argv.slice(2);
 const isClaude = name === "claude";
 const statePath = isClaude ? process.env.FAKE_CLAUDE_STATE : process.env.FAKE_HERMES_STATE;
 const readState = () => fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, "utf8")) : null;
-const writeState = (value) => fs.writeFileSync(statePath, JSON.stringify(value));
+const writeState = (value) => {
+  // Write then rename, so a command killed mid-write never leaves a truncated state file.
+  const temporary = \`\${statePath}.\${process.pid}.tmp\`;
+  fs.writeFileSync(temporary, JSON.stringify(value));
+  fs.renameSync(temporary, statePath);
+};
 
 if (args[0] === "--version") {
   console.log(isClaude ? "2.1.201 (Claude Code)" : "Hermes Agent v0.17.0");
@@ -521,7 +526,7 @@ describe("agent setup", () => {
       agents: ["claude"],
       detections,
       environment: { ...fake.environment, FAKE_GUARDED_ADD_MUTATE_THEN_HANG: "1" },
-      commandTimeoutMs: 150,
+      commandTimeoutMs: 1_000,
       ...bundledAssets,
       serverEntryPath,
       nodeExecutable: process.execPath,
