@@ -6,6 +6,7 @@ import {
   probePublicationCapability,
   publishAuthenticated,
   rollbackOwnedCommit,
+  linkHeldFile,
   snapshotHeldFile,
   type PublicationPlan,
 } from "../src/services/authenticated-publication.js";
@@ -105,3 +106,15 @@ linuxIt.each(["substitution", "same-inode edit", "exact rollback", "lost proof"]
       expect(await readFile(path.join(fixture.root, "stage"), "utf8")).toBe("external");
   },
 );
+it("does not report a timeout when only the parent event loop was blocked (#587)", async () => {
+  const { root, directory } = await ownedRoot();
+  await writeFile(path.join(root, "source"), "payload");
+  const source = await open(path.join(root, "source"), "r");
+  handles.push(source);
+  const linking = linkHeldFile(source, directory, "linked");
+  // The child finishes in milliseconds; the parent stays busy past the 5 s budget.
+  const busyUntil = Date.now() + 5_200;
+  while (Date.now() < busyUntil);
+  await expect(linking).resolves.toBeUndefined();
+  await expect(readFile(path.join(root, "linked"), "utf8")).resolves.toBe("payload");
+}, 15_000);
